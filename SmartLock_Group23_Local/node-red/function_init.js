@@ -1,5 +1,9 @@
-const now = Date.now();
+const rawMode = (typeof env !== 'undefined' && env && typeof env.get === 'function')
+  ? env.get('SMARTLOCK_DEVICE')
+  : undefined;
+const deviceMode = rawMode === 'real' ? 'real' : 'wokwi';
 const s = {
+  deviceMode: deviceMode,
   online: false, availability: "UNKNOWN", lastHeartbeatTs: null,
   door: "UNKNOWN", servoTarget: null, servoMeasured: "NOT_MEASURED",
   bolt: "UNKNOWN", pending: null, lastResult: "Sẵn sàng kiểm tra kết nối",

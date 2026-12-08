@@ -4,9 +4,9 @@
       <div>
         <p class="sl23-eyebrow">NHÓM 23 / VẬT LÝ CHO CNTT</p>
         <h1>Smart Lock <span>Local</span></h1>
-        <p>ESP32 · Wokwi VS Code · Node-RED Dashboard 2.0</p>
+        <p>{{ isReal ? 'ESP32 thật · esp32_door_01 · Node-RED Dashboard 2.0' : 'ESP32 · Wokwi VS Code · Node-RED Dashboard 2.0' }}</p>
       </div>
-      <span class="sl23-pill" :class="online ? 'sl23-green' : 'sl23-red'">{{ online ? '● ESP32 ONLINE' : '● ESP32 OFFLINE / CHƯA XÁC NHẬN' }}</span>
+      <span class="sl23-pill" :class="online ? 'sl23-green' : 'sl23-red'">{{ online ? (isReal ? '● ESP32 THẬT ONLINE' : '● ESP32 WOKWI ONLINE') : (isReal ? '● ESP32 THẬT OFFLINE / CHƯA XÁC NHẬN' : '● ESP32 WOKWI OFFLINE / CHƯA XÁC NHẬN') }}</span>
     </div>
 
     <div class="sl23-metrics">
@@ -22,28 +22,28 @@
       </div>
       <div class="sl23-card">
         <span class="sl23-k">CHỐT KHÓA · PHẢN HỒI</span>
-        <strong>UNKNOWN</strong>
+        <strong>{{ snapshot.bolt || 'UNKNOWN' }}</strong>
         <small>Reed không xác nhận vị trí chốt</small>
       </div>
       <div class="sl23-card">
         <span class="sl23-k">HEARTBEAT / KẾT NỐI</span>
-        <strong>{{ online ? 'ALIVE' : 'CHỜ TÍN HIỆU' }}</strong>
+        <strong>{{ online ? (isReal ? 'TELEMETRY LIVE' : 'ALIVE') : 'CHỜ TÍN HIỆU' }}</strong>
         <small>Watchdog: 60 giây</small>
       </div>
     </div>
 
     <div class="sl23-bottom">
       <section class="sl23-panel">
-        <div class="sl23-section-head"><h2>Điều khiển khóa</h2><span>MQTT · request_id</span></div>
+        <div class="sl23-section-head"><h2>Điều khiển khóa</h2><span>{{ isReal ? 'MQTT · esp32_door_01/command' : 'MQTT · request_id' }}</span></div>
         <div class="sl23-actions">
-          <button type="button" class="sl23-btn sl23-unlock" :disabled="!online || !!snapshot.pending" @click="command('UNLOCK')">🔓 MỞ KHÓA · UNLOCK</button>
+          <button type="button" class="sl23-btn sl23-unlock" :disabled="!online || !!snapshot.pending || (isReal && snapshot.door !== 'CLOSED')" @click="command('UNLOCK')">🔓 MỞ KHÓA · UNLOCK</button>
           <button type="button" class="sl23-btn sl23-lock" :disabled="!online || !!snapshot.pending || snapshot.door !== 'CLOSED'" @click="command('LOCK')">🔒 KHÓA CỬA · LOCK</button>
         </div>
-        <p class="sl23-help">LOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Mọi lệnh sẽ được ghép ACK trong 8 giây.</p>
+        <p class="sl23-help">{{ isReal ? 'Cả LOCK và UNLOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Kết quả đối chiếu qua telemetry/event trong 8 giây.' : 'LOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Mọi lệnh sẽ được ghép ACK trong 8 giây.' }}</p>
         <div class="sl23-result">
           <span>PHẢN HỒI GẦN NHẤT</span>
           <strong>{{ snapshot.lastResult || 'Chưa có lệnh' }}</strong>
-          <small v-if="snapshot.pending">Đang xử lý: {{ snapshot.pending.command }} / {{ snapshot.pending.request_id }}</small>
+          <small v-if="snapshot.pending">Đang xử lý: {{ snapshot.pending.command }}{{ snapshot.pending.request_id ? ' / ' + snapshot.pending.request_id : ' · chờ telemetry/event' }}</small>
           <small v-else>Không có yêu cầu đang chờ</small>
         </div>
       </section>
@@ -52,19 +52,20 @@
         <div class="sl23-logs" v-if="snapshot.logs && snapshot.logs.length">
           <div class="sl23-log" v-for="(e, idx) in snapshot.logs" :key="idx"><time>{{e.time}}</time><span>{{e.message}}</span></div>
         </div>
-        <div class="sl23-empty" v-else>Chưa có sự kiện. Hãy bật Wokwi và đợi heartbeat.</div>
+        <div class="sl23-empty" v-else>{{ isReal ? 'Chưa có sự kiện. Hãy cấp nguồn ESP32 thật và đợi telemetry.' : 'Chưa có sự kiện. Hãy bật Wokwi và đợi heartbeat.' }}</div>
       </section>
     </div>
-    <p class="sl23-footer">⚠ Chỉ dùng để thử nghiệm Wokwi/servo rời trên bàn. MQTT broker công khai không bảo mật cho khóa cửa thật.</p>
+    <p class="sl23-footer">{{ isReal ? '⚠ Đang chọn chế độ ESP32 thật (esp32_door_01). MQTT broker công khai không bảo mật cho khóa cửa thật.' : '⚠ Chỉ dùng để thử nghiệm Wokwi/servo rời trên bàn. MQTT broker công khai không bảo mật cho khóa cửa thật.' }}</p>
   </div>
 </template>
 <script>
 export default {
   data() {
-    return {snapshot:{ online:false, door:'UNKNOWN', servoTarget:null, pending:null, logs:[],lastResult:'Đang chờ dữ liệu' }};
+    return {snapshot:{ deviceMode:'wokwi', online:false, door:'UNKNOWN', servoTarget:null, bolt:'UNKNOWN', pending:null, logs:[],lastResult:'Đang chờ dữ liệu' }};
   },
   computed: {
-    online() { return this.snapshot?.online === true; }
+    online() { return this.snapshot?.online === true; },
+    isReal() { return this.snapshot?.deviceMode === 'real'; }
   },
   watch: {
     msg: {
@@ -78,8 +79,10 @@ export default {
   methods: {
     command(cmd) {
       if (!this.online || this.snapshot.pending) return;
-      if (cmd === 'LOCK' && this.snapshot.door !== 'CLOSED') return;
-      if (window.confirm('Gửi lệnh ' + cmd + ' tới ESP32 mô phỏng?')) {
+      if (this.isReal && this.snapshot.door !== 'CLOSED') return;
+      if (!this.isReal && cmd === 'LOCK' && this.snapshot.door !== 'CLOSED') return;
+      const target = this.isReal ? 'ESP32 thật (esp32_door_01)' : 'ESP32 mô phỏng (Wokwi)';
+      if (window.confirm('Gửi lệnh ' + cmd + ' tới ' + target + '?')) {
         this.send({payload:{action:'command',command:cmd}});
       }
     }
