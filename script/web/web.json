@@ -1,0 +1,368 @@
+[
+    {
+        "id": "tab_smartlock_hoc_duong",
+        "type": "tab",
+        "label": "SmartLock ESP32",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "broker_mosquitto_hoc_duong",
+        "type": "mqtt-broker",
+        "name": "Mosquitto Public",
+        "broker": "test.mosquitto.org",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true
+    },
+    {
+        "id": "ui2_base_smartlock",
+        "type": "ui-base",
+        "name": "SmartLock UI",
+        "path": "/dashboard",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "showPageTitle": true,
+        "navigationStyle": "default",
+        "titleBarStyle": "default"
+    },
+    {
+        "id": "ui2_theme_smartlock",
+        "type": "ui-theme",
+        "name": "SmartLock Theme",
+        "colors": {
+            "surface": "#ffffff",
+            "primary": "#0094ce",
+            "bgPage": "#eeeeee",
+            "groupBg": "#ffffff",
+            "groupOutline": "#cccccc"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "ui2_page_smartlock",
+        "type": "ui-page",
+        "name": "SmartLock ESP32",
+        "ui": "ui2_base_smartlock",
+        "path": "/smartlock",
+        "icon": "lock",
+        "layout": "grid",
+        "theme": "ui2_theme_smartlock",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": "0",
+                "cols": "3"
+            },
+            {
+                "name": "Tablet",
+                "px": "576",
+                "cols": "6"
+            },
+            {
+                "name": "Small Desktop",
+                "px": "768",
+                "cols": "9"
+            },
+            {
+                "name": "Desktop",
+                "px": "1024",
+                "cols": "12"
+            }
+        ],
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "ui2_group_control",
+        "type": "ui-group",
+        "name": "Dieu khien & Giam sat Khoa",
+        "page": "ui2_page_smartlock",
+        "width": "6",
+        "height": "1",
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "mqtt_in_telemetry",
+        "type": "mqtt in",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Nhan Telemetry",
+        "topic": "smartlock/hoc_duong/esp32_door_01/telemetry",
+        "qos": "0",
+        "datatype": "auto-detect",
+        "broker": "broker_mosquitto_hoc_duong",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 100,
+        "wires": [
+            [
+                "func_parse_telemetry"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_in_events",
+        "type": "mqtt in",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Nhan Events",
+        "topic": "smartlock/hoc_duong/esp32_door_01/events",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "broker_mosquitto_hoc_duong",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 240,
+        "wires": [
+            [
+                "func_parse_events"
+            ]
+        ]
+    },
+    {
+        "id": "func_parse_telemetry",
+        "type": "function",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Tach Trang thai Khoa & Cua",
+        "func": "const data = msg.payload;\n\nconst lockText = data.lock_state === 'locked' ? 'ĐANG KHÓA (Locked)' : 'ĐANG MỞ (Unlocked)';\nconst doorText = data.door_state === 'closed' ? 'ĐANG ĐÓNG KÍN (Closed)' : 'ĐANG HỞ (Open)';\n\nnode.status({\n    fill: data.lock_state === 'locked' ? 'red' : 'green',\n    shape: 'dot',\n    text: `${lockText} | ${doorText}`\n});\n\nreturn [\n    { payload: lockText },\n    { payload: doorText }\n];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 100,
+        "wires": [
+            [
+                "ui2_text_lock"
+            ],
+            [
+                "ui2_text_door"
+            ]
+        ]
+    },
+    {
+        "id": "func_parse_events",
+        "type": "function",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Xu ly Su kien & Canh bao",
+        "func": "const evt = msg.payload;\nconst timeStr = new Date().toLocaleTimeString('vi-VN');\nconst text = `[${timeStr}] ${evt.event}: ${evt.detail}`;\n\nnode.status({\n    fill: 'blue',\n    shape: 'ring',\n    text: evt.event\n});\n\nreturn { payload: text };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 240,
+        "wires": [
+            [
+                "ui2_text_event",
+                "debug_smartlock"
+            ]
+        ]
+    },
+    {
+        "id": "ui2_text_lock",
+        "type": "ui-text",
+        "z": "tab_smartlock_hoc_duong",
+        "group": "ui2_group_control",
+        "order": 1,
+        "width": "3",
+        "height": "1",
+        "name": "Trang thai Khoa",
+        "label": "Trạng thái Chốt khóa:",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "className": "",
+        "x": 680,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "ui2_text_door",
+        "type": "ui-text",
+        "z": "tab_smartlock_hoc_duong",
+        "group": "ui2_group_control",
+        "order": 2,
+        "width": "3",
+        "height": "1",
+        "name": "Trang thai Cua",
+        "label": "Cảm biến Cửa (Reed):",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "className": "",
+        "x": 680,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "ui2_text_event",
+        "type": "ui-text",
+        "z": "tab_smartlock_hoc_duong",
+        "group": "ui2_group_control",
+        "order": 3,
+        "width": "6",
+        "height": "1",
+        "name": "Su kien moi nhat",
+        "label": "Sự kiện / Cảnh báo:",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "className": "",
+        "x": 690,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "ui2_btn_unlock",
+        "type": "ui-button",
+        "z": "tab_smartlock_hoc_duong",
+        "group": "ui2_group_control",
+        "name": "Nut Mo Chot",
+        "label": "MỞ CHỐT (UNLOCK)",
+        "order": 4,
+        "width": "3",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "#ffffff",
+        "bgcolor": "#2e7d32",
+        "className": "",
+        "icon": "lock-open",
+        "iconPosition": "left",
+        "payload": "{\"action\":\"unlock\"}",
+        "payloadType": "json",
+        "topic": "topic",
+        "topicType": "msg",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 150,
+        "y": 360,
+        "wires": [
+            [
+                "mqtt_out_command"
+            ]
+        ]
+    },
+    {
+        "id": "ui2_btn_lock",
+        "type": "ui-button",
+        "z": "tab_smartlock_hoc_duong",
+        "group": "ui2_group_control",
+        "name": "Nut Khoa Chot",
+        "label": "KHÓA CHỐT (LOCK)",
+        "order": 5,
+        "width": "3",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "#ffffff",
+        "bgcolor": "#c62828",
+        "className": "",
+        "icon": "lock",
+        "iconPosition": "left",
+        "payload": "{\"action\":\"lock\"}",
+        "payloadType": "json",
+        "topic": "topic",
+        "topicType": "msg",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 160,
+        "y": 420,
+        "wires": [
+            [
+                "mqtt_out_command"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_out_command",
+        "type": "mqtt out",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Gui Lenh xuong ESP32",
+        "topic": "smartlock/hoc_duong/esp32_door_01/command",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "broker_mosquitto_hoc_duong",
+        "x": 450,
+        "y": 390,
+        "wires": []
+    },
+    {
+        "id": "debug_smartlock",
+        "type": "debug",
+        "z": "tab_smartlock_hoc_duong",
+        "name": "Log SmartLock",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 680,
+        "y": 300,
+        "wires": []
+    }
+]
