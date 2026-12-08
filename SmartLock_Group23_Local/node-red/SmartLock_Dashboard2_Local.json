@@ -1,0 +1,328 @@
+[
+  {
+    "id": "sl23_local_dash_tab_20261205",
+    "type": "tab",
+    "label": "SmartLock LOCAL (Dashboard 2.0)",
+    "disabled": false,
+    "info": "Giao diện chỉ dùng Node-RED Dashboard 2.0; firmware VS Code/PlatformIO/Wokwi bên ngoài. Không dùng Flask/ThingSpeak. Flow riêng; không đụng W05 cũ."
+  },
+  {
+    "id": "sl23_local_dash_broker_20261205",
+    "type": "mqtt-broker",
+    "name": "SmartLock Group23 Local TEST",
+    "broker": "test.mosquitto.org",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {}
+  },
+  {
+    "id": "sl23_local_dash_base_20261205",
+    "type": "ui-base",
+    "name": "SmartLock LOCAL",
+    "path": "/smartlock-local",
+    "appIcon": "",
+    "includeClientData": false,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": "3",
+    "showDisconnectNotification": true,
+    "allowInstall": false
+  },
+  {
+    "id": "sl23_local_dash_theme_20261205",
+    "type": "ui-theme",
+    "name": "SmartLock Night",
+    "colors": {
+      "surface": "#101827",
+      "primary": "#2e70ce",
+      "bgPage": "#080d18",
+      "groupBg": "#101827",
+      "groupOutline": "#101827"
+    },
+    "sizes": {
+      "density": "comfortable",
+      "pagePadding": "16px",
+      "groupGap": "12px",
+      "groupBorderRadius": "12px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "sl23_local_dash_page_20261205",
+    "type": "ui-page",
+    "name": "Smart Lock · Local",
+    "ui": "sl23_local_dash_base_20261205",
+    "path": "/panel",
+    "icon": "lock",
+    "layout": "grid",
+    "theme": "sl23_local_dash_theme_20261205",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "sl23_local_dash_group_20261205",
+    "type": "ui-group",
+    "name": "Tổng quan Smart Lock",
+    "page": "sl23_local_dash_page_20261205",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": true,
+    "disabled": false,
+    "groupType": "default"
+  },
+  {
+    "id": "sl23_local_ui_template_20261205",
+    "type": "ui-template",
+    "z": "sl23_local_dash_tab_20261205",
+    "group": "sl23_local_dash_group_20261205",
+    "page": "",
+    "ui": "",
+    "name": "Smart Lock Local UI",
+    "order": 1,
+    "width": 12,
+    "height": 0,
+    "head": "",
+    "format": "<template>\n  <div class=\"sl23\">\n    <div class=\"sl23-head\">\n      <div>\n        <p class=\"sl23-eyebrow\">NHÓM 23 / VẬT LÝ CHO CNTT</p>\n        <h1>Smart Lock <span>Local</span></h1>\n        <p>ESP32 · Wokwi VS Code · Node-RED Dashboard 2.0</p>\n      </div>\n      <span class=\"sl23-pill\" :class=\"online ? 'sl23-green' : 'sl23-red'\">{{ online ? '● ESP32 ONLINE' : '● ESP32 OFFLINE / CHƯA XÁC NHẬN' }}</span>\n    </div>\n\n    <div class=\"sl23-metrics\">\n      <div class=\"sl23-card\">\n        <span class=\"sl23-k\">TRẠNG THÁI CỬA · REED</span>\n        <strong>{{ snapshot.door === 'CLOSED' ? 'ĐÃ ĐÓNG' : snapshot.door === 'OPEN' ? 'ĐANG MỞ' : 'CHƯA RÕ' }}</strong>\n        <small>{{ snapshot.door || 'UNKNOWN' }} · Cảm biến cửa</small>\n      </div>\n      <div class=\"sl23-card\">\n        <span class=\"sl23-k\">SERVO · GÓC MỤC TIÊU</span>\n        <strong>{{ snapshot.servoTarget == null ? '—' : snapshot.servoTarget + '°' }}</strong>\n        <small>Chưa đo góc thực tế</small>\n      </div>\n      <div class=\"sl23-card\">\n        <span class=\"sl23-k\">CHỐT KHÓA · PHẢN HỒI</span>\n        <strong>UNKNOWN</strong>\n        <small>Reed không xác nhận vị trí chốt</small>\n      </div>\n      <div class=\"sl23-card\">\n        <span class=\"sl23-k\">HEARTBEAT / KẾT NỐI</span>\n        <strong>{{ online ? 'ALIVE' : 'CHỜ TÍN HIỆU' }}</strong>\n        <small>Watchdog: 60 giây</small>\n      </div>\n    </div>\n\n    <div class=\"sl23-bottom\">\n      <section class=\"sl23-panel\">\n        <div class=\"sl23-section-head\"><h2>Điều khiển khóa</h2><span>MQTT · request_id</span></div>\n        <div class=\"sl23-actions\">\n          <button type=\"button\" class=\"sl23-btn sl23-unlock\" :disabled=\"!online || !!snapshot.pending\" @click=\"command('UNLOCK')\">🔓 MỞ KHÓA · UNLOCK</button>\n          <button type=\"button\" class=\"sl23-btn sl23-lock\" :disabled=\"!online || !!snapshot.pending || snapshot.door !== 'CLOSED'\" @click=\"command('LOCK')\">🔒 KHÓA CỬA · LOCK</button>\n        </div>\n        <p class=\"sl23-help\">LOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Mọi lệnh sẽ được ghép ACK trong 8 giây.</p>\n        <div class=\"sl23-result\">\n          <span>PHẢN HỒI GẦN NHẤT</span>\n          <strong>{{ snapshot.lastResult || 'Chưa có lệnh' }}</strong>\n          <small v-if=\"snapshot.pending\">Đang xử lý: {{ snapshot.pending.command }} / {{ snapshot.pending.request_id }}</small>\n          <small v-else>Không có yêu cầu đang chờ</small>\n        </div>\n      </section>\n      <section class=\"sl23-panel\">\n        <div class=\"sl23-section-head\"><h2>Nhật ký hoạt động</h2><span>30 sự kiện trong RAM</span></div>\n        <div class=\"sl23-logs\" v-if=\"snapshot.logs && snapshot.logs.length\">\n          <div class=\"sl23-log\" v-for=\"(e, idx) in snapshot.logs\" :key=\"idx\"><time>{{e.time}}</time><span>{{e.message}}</span></div>\n        </div>\n        <div class=\"sl23-empty\" v-else>Chưa có sự kiện. Hãy bật Wokwi và đợi heartbeat.</div>\n      </section>\n    </div>\n    <p class=\"sl23-footer\">⚠ Chỉ dùng để thử nghiệm Wokwi/servo rời trên bàn. MQTT broker công khai không bảo mật cho khóa cửa thật.</p>\n  </div>\n</template>\n<script>\nexport default {\n  data() {\n    return {snapshot:{ online:false, door:'UNKNOWN', servoTarget:null, pending:null, logs:[],lastResult:'Đang chờ dữ liệu' }};\n  },\n  computed: {\n    online() { return this.snapshot?.online === true; }\n  },\n  watch: {\n    msg: {\n      handler(value) {\n        if (value && value.payload && value.payload.kind === 'snapshot' && value.payload.state) {\n          this.snapshot = value.payload.state;\n        }\n      }, immediate:true\n    }\n  },\n  methods: {\n    command(cmd) {\n      if (!this.online || this.snapshot.pending) return;\n      if (cmd === 'LOCK' && this.snapshot.door !== 'CLOSED') return;\n      if (window.confirm('Gửi lệnh ' + cmd + ' tới ESP32 mô phỏng?')) {\n        this.send({payload:{action:'command',command:cmd}});\n      }\n    }\n  }\n}\n</script>\n<style>\n.sl23 { font-family: Inter, Roboto, Arial, sans-serif; color:#e7edf7; background:#0c1424; padding:22px; border-radius:18px; min-height:560px; box-sizing:border-box; }\n.sl23 * { box-sizing:border-box; }\n.sl23-head { display:flex; justify-content:space-between; align-items:center; gap:22px; flex-wrap:wrap; margin-bottom:22px; }\n.sl23-eyebrow { font-size:11px!important; letter-spacing:.16em; color:#7ca9ee!important; font-weight:800; margin:0 0 7px!important; }\n.sl23 h1 {font-size:30px!important; line-height:1.15!important; font-weight:850!important; margin:0 0 8px!important; color:#f3f7fe!important;}\n.sl23 h1 span {color:#6da8ff;}\n.sl23-head p:not(.sl23-eyebrow) {color:#98a9c1!important;font-size:13px!important;margin:0!important;}\n.sl23-pill {display:inline-block; padding:10px 14px; border-radius:22px; font-size:11px; font-weight:800; letter-spacing:.03em; }\n.sl23-green {background:#114b3b;color:#80f2b3;border:1px solid #206e53;}\n.sl23-red {background:#522831;color:#ffc2c2;border:1px solid #8a3a4b;}\n.sl23-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px;}\n.sl23-card {border:1px solid #263b58;background:#162338;border-radius:12px;padding:20px 15px;min-height:145px;display:flex;flex-direction:column;justify-content:center;}\n.sl23-k {font-size:10px;color:#8ea7c6;letter-spacing:.06em;font-weight:800;line-height:1.35;}\n.sl23-card strong {font-size:23px;line-height:1.18;display:block;margin:13px 0 9px;color:#ecf4ff;overflow-wrap:anywhere;}\n.sl23-card small,.sl23-result small {color:#96a9c6;font-size:11px;line-height:1.35;}\n.sl23-bottom {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;}\n.sl23-panel {border:1px solid #263b58;background:#162338;border-radius:12px;padding:19px;min-width:0;}\n.sl23-section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px;flex-wrap:wrap;}\n.sl23 h2 {font-size:16px!important;color:#eff6ff!important;margin:0!important;font-weight:750!important;}\n.sl23-section-head span {font-size:10px;color:#90a7c5;}\n.sl23-actions {display:grid;grid-template-columns:1fr 1fr;gap:10px;}\n.sl23-btn {font:700 12px Inter,Arial,sans-serif;cursor:pointer;padding:16px 10px;border-radius:9px;border:0;transition:opacity .2s;}\n.sl23-btn:disabled {opacity:.38;cursor:not-allowed;}\n.sl23-unlock {background:#247c64;color:white;}\n.sl23-lock {background:#295aa9;color:#fff;}\n.sl23-help {font-size:11px!important;color:#9db0cd!important;line-height:1.55;margin:13px 0 18px!important;}\n.sl23-result {padding:14px;background:#0b182a;border:1px solid #2a3d57;border-radius:9px;display:flex;gap:8px;flex-direction:column;}\n.sl23-result>span {font-size:10px;font-weight:800;color:#7ca8e0;}\n.sl23-result strong {font-size:14px;overflow-wrap:anywhere;}\n.sl23-logs {max-height:275px;overflow:auto;}\n.sl23-log {padding:9px 0;border-bottom:1px solid #293951;display:flex;gap:12px;align-items:flex-start;font-size:12px;line-height:1.45;}\n.sl23-log time {color:#91a8c8;white-space:nowrap;font-size:11px;}\n.sl23-log span {color:#e3ebf9;overflow-wrap:anywhere;}\n.sl23-empty {padding:25px;text-align:center;color:#94a7c5;font-size:12px;}\n.sl23-footer {font-size:11px!important;color:#b9c5d8!important;margin:18px 0 0!important;line-height:1.5;}\n@media(max-width:980px){.sl23-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sl23-bottom{grid-template-columns:1fr}}\n@media(max-width:520px){.sl23{padding:13px}.sl23-metrics{gap:8px}.sl23-card{min-height:120px;padding:12px}.sl23-card strong{font-size:18px}.sl23-actions{grid-template-columns:1fr}.sl23 h1{font-size:25px!important}}\n</style>",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 190,
+    "y": 180,
+    "wires": [
+      [
+        "sl23_local_command_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_command_20261205",
+    "type": "function",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "WEB → Kiểm tra lệnh + request_id",
+    "func": "const PREFIX = \"smartlock/group23/duong2026/demo/\";\nconst now = Date.now();\nlet s = flow.get('sl23_dashboard_state');\nif (!s) {\n  node.warn('Chưa khởi tạo trạng thái Dashboard');\n  return null;\n}\nconst body = msg.payload;\nif (!body || body.action !== 'command' ||\n    !['LOCK','UNLOCK'].includes(body.command)) return null;\nfunction log(text) {\n  s.logs.unshift({time:new Date(now).toLocaleTimeString('vi-VN'),message:text});\n  s.logs = s.logs.slice(0,30);\n}\nfunction reject(reason) {\n  s.lastResult = reason;\n  log(reason);\n  flow.set('sl23_dashboard_state', s);\n  return [null, {payload:{kind:'snapshot',state:s}}];\n}\nif (!s.online || !Number.isFinite(s.lastHeartbeatTs) ||\n    now - s.lastHeartbeatTs > 60000) {\n  return reject('Không gửi lệnh: ESP32 chưa có heartbeat mới');\n}\nif (s.pending) return reject('Đang chờ ACK, không gửi lệnh chồng');\n// Không cho cài chốt khi Reed chưa xác nhận cửa đóng.\nif (body.command === 'LOCK' && s.door !== 'CLOSED') {\n  return reject('Không LOCK: Reed chưa xác nhận cửa CLOSED');\n}\nconst id = 'web-' + now + '-' + Math.random().toString(36).slice(2,8);\ns.pending = {command:body.command,request_id:id,sent_at:now};\ns.lastResult = 'Đang chờ ACK: ' + body.command;\nlog('Web yêu cầu ' + body.command + ' (' + id + ')');\nflow.set('sl23_dashboard_state',s);\nconst outgoing = {\n  topic: PREFIX + 'cmd',\n  qos: 0, retain: false,\n  payload: JSON.stringify({command:body.command,request_id:id,source:'node-red'})\n};\nreturn [outgoing, {payload:{kind:'snapshot',state:s}}];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 480,
+    "y": 180,
+    "wires": [
+      [
+        "sl23_local_mqtt_out_20261205",
+        "sl23_local_debug_20261205"
+      ],
+      [
+        "sl23_local_ui_template_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_mqtt_out_20261205",
+    "type": "mqtt out",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "ESP32 CMD (W05)",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "sl23_local_dash_broker_20261205",
+    "x": 770,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "sl23_local_mqtt_in_20261205",
+    "type": "mqtt in",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "ESP32 Telemetry (+)",
+    "topic": "smartlock/group23/duong2026/demo/+",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "sl23_local_dash_broker_20261205",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 330,
+    "wires": [
+      [
+        "sl23_local_telemetry_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_telemetry_20261205",
+    "type": "function",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "MQTT + ACK + Watchdog + Timeout",
+    "func": "const PREFIX = \"smartlock/group23/duong2026/demo/\";\nconst TIMEOUT_MS = 8000;\nconst HEARTBEAT_TIMEOUT_MS = 60000;\nconst now = Date.now();\nlet s = flow.get('sl23_dashboard_state') || {\n  online:false, availability:'UNKNOWN', lastHeartbeatTs:null,\n  door:'UNKNOWN', servoTarget:null, servoMeasured:'NOT_MEASURED',\n  bolt:'UNKNOWN', pending:null, lastResult:'Đang khởi tạo',\n  lastRoundtrip:null, updatedAt:null, logs:[]\n};\nfunction log(text) {\n  s.logs.unshift({ time:new Date(now).toLocaleTimeString('vi-VN'), message:text });\n  s.logs = s.logs.slice(0,30);\n}\nfunction asText(v) { return Buffer.isBuffer(v) ? v.toString('utf8') : String(v || ''); }\nfunction asObject(v) {\n  if (v && typeof v === 'object' && !Buffer.isBuffer(v)) return v;\n  try { return JSON.parse(asText(v)); } catch(e) { return null; }\n}\nconst topic = String(msg.topic || '');\nif (topic === PREFIX + 'availability') {\n  const status = asText(msg.payload).trim().toUpperCase();\n  if (status === 'OFFLINE') {\n    if (s.online) log('ESP32 mất kết nối (MQTT LWT)');\n    s.online = false;\n    s.availability = 'OFFLINE';\n    // Khong coi du lieu cu la trang thai hien tai neu ESP32 da ngat.\n    s.door = 'UNKNOWN';\n    s.servoTarget = null;\n  } else if (status === 'ONLINE') {\n    s.availability = 'ONLINE';\n    // Retained ONLINE một mình chưa chứng minh thiết bị đang sống.\n    s.online = Number.isFinite(s.lastHeartbeatTs) &&\n      now - s.lastHeartbeatTs <= HEARTBEAT_TIMEOUT_MS;\n  }\n} else if (topic === PREFIX + 'heartbeat') {\n  if (asText(msg.payload).trim() === 'ALIVE') {\n    const wasOnline = s.online;\n    s.lastHeartbeatTs = now;\n    s.availability = 'ONLINE';\n    s.online = true;\n    if (!wasOnline) log('ESP32 ONLINE (đã nhận heartbeat)');\n  }\n} else if (topic === PREFIX + 'lock_state') {\n  const data = asObject(msg.payload);\n  if (data && data.type === 'lock_state' && data.source === 'esp32' &&\n      ['OPEN','CLOSED'].includes(data.door_state) &&\n      Number.isFinite(data.servo_target_angle) &&\n      data.servo_position === 'NOT_MEASURED' &&\n      data.bolt_state === 'UNKNOWN') {\n    const changed = s.door !== data.door_state;\n    s.door = data.door_state;\n    s.servoTarget = data.servo_target_angle;\n    s.servoMeasured = data.servo_position;\n    s.bolt = data.bolt_state;\n    if (changed) log('Cửa: ' + (s.door === 'OPEN' ? 'MỞ' : 'ĐÓNG'));\n    if (data.event === 'COMMAND_ACCEPTED') {\n      log('ESP32 đã nhận lệnh, góc mục tiêu ' + data.servo_target_angle + '°');\n    }\n  }\n} else if (topic === PREFIX + 'status') {\n  const ack = asObject(msg.payload);\n  if (ack && ack.type === 'ack' && ack.source === 'esp32' &&\n      ack.status === 'ACCEPTED' && typeof ack.request_id === 'string' &&\n      (ack.command === 'LOCK' || ack.command === 'UNLOCK')) {\n    const pending = s.pending;\n    if (pending && pending.request_id === ack.request_id &&\n        pending.command === ack.command) {\n      const elapsed = now - pending.sent_at;\n      if (elapsed >= 0 && elapsed < TIMEOUT_MS) {\n        s.lastRoundtrip = elapsed;\n        s.lastResult = 'ACK_MATCHED · ' + ack.command + ' · ' + elapsed + ' ms';\n        s.pending = null;\n        log(s.lastResult);\n      } else {\n        s.lastResult = 'TIMEOUT · ' + pending.command;\n        s.pending = null;\n        log('Từ chối ACK quá hạn (' + elapsed + ' ms)');\n      }\n    }\n    // ACK của flow W05 khác không phải ACK của Dashboard này.\n  }\n}\n// Tick chạy 1 giây một lần, ngăn bỏ sót timeout và mất heartbeat.\nif (s.pending && now - s.pending.sent_at >= TIMEOUT_MS) {\n  s.lastResult = 'TIMEOUT · ' + s.pending.command + ' · 8 giây';\n  log('TIMEOUT ' + s.pending.command + ' (' + s.pending.request_id + ')');\n  s.pending = null;\n}\nif (s.online && Number.isFinite(s.lastHeartbeatTs) &&\n    now - s.lastHeartbeatTs >= HEARTBEAT_TIMEOUT_MS) {\n  s.online = false;\n  s.availability = 'OFFLINE';\n  s.door = 'UNKNOWN';\n  s.servoTarget = null;\n  log('ESP32 OFFLINE (Watchdog: mất ALIVE 60 giây)');\n}\ns.updatedAt = new Date(now).toISOString();\nflow.set('sl23_dashboard_state', s);\nreturn { payload: { kind:'snapshot', state:s } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 330,
+    "wires": [
+      [
+        "sl23_local_ui_template_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_init_inject_20261205",
+    "type": "inject",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "Reset Dashboard (khi Deploy)",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "__init",
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 435,
+    "wires": [
+      [
+        "sl23_local_init_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_init_20261205",
+    "type": "function",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "Khởi tạo trạng thái (Local)",
+    "func": "const now = Date.now();\nconst s = {\n  online: false, availability: \"UNKNOWN\", lastHeartbeatTs: null,\n  door: \"UNKNOWN\", servoTarget: null, servoMeasured: \"NOT_MEASURED\",\n  bolt: \"UNKNOWN\", pending: null, lastResult: \"Sẵn sàng kiểm tra kết nối\",\n  lastRoundtrip: null, updatedAt: null, logs: []\n};\n// Tab mới: bộ nhớ riêng, không sửa flow W05 cũ.\nflow.set('sl23_dashboard_state', s);\nmsg.payload = { kind: 'snapshot', state: s };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 435,
+    "wires": [
+      [
+        "sl23_local_ui_template_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_clock_inject_20261205",
+    "type": "inject",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "Tick: 1 giây",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "__tick",
+    "payload": "",
+    "payloadType": "date",
+    "x": 190,
+    "y": 380,
+    "wires": [
+      [
+        "sl23_local_telemetry_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_debug_20261205",
+    "type": "debug",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "MQTT command JSON",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 765,
+    "y": 200,
+    "wires": []
+  }
+]
