@@ -7,8 +7,8 @@
 #include <MFRC522.h>
 
 // ================= 1. CẤU HÌNH MẠNG & MQTT =================
-const char* WIFI_SSID     = "Thinh Phat";
-const char* WIFI_PASSWORD = "LTHXN.1998";
+const char* WIFI_SSID     = "SSID wifi cua ban";
+const char* WIFI_PASSWORD = "Mat khau wifi cua ban";
 
 const char* MQTT_SERVER   = "test.mosquitto.org";
 const int   MQTT_PORT     = 1883;
@@ -19,15 +19,17 @@ const char* TOPIC_EVENTS    = "smartlock/hoc_duong/esp32_door_01/events";
 const char* TOPIC_COMMAND   = "smartlock/hoc_duong/esp32_door_01/command";
 
 // ================= 2. KHAI BÁO CHÂN PHẦN CỨNG =================
-const int SERVO_PIN  = 13;
-const int BUZZER_PIN = 25;
-const int SW420_PIN  = 26;
-const int REED_PIN   = 27;
-const int RFID_SS    = 5;
-const int RFID_RST   = 22;
+const int SERVO_PIN     = 13;
+const int BUZZER_PIN    = 25;
+const int SW420_PIN     = 26;
+const int REED_PIN      = 27;
+const int GREEN_LED_PIN = 32; // LED xanh: sáng 2.5s khi mở thành công
+const int RED_LED_PIN   = 33; // LED đỏ: sáng 2.5s khi cảnh báo rung / từ chối mở
+const int RFID_SS       = 5;
+const int RFID_RST      = 22;
 
-// Danh sách thẻ RFID hợp lệ mẫu (thay bằng UID thẻ thật của bạn nếu có)
 const String VALID_UID = "A1B2C3D4";
+const int LED_PULSE_MS = 2500; // Thời gian sáng của LED xanh và đỏ (2.5 giây)
 
 // ================= 3. BIẾN TRẠNG THÁI & ĐỐI TƯỢNG =================
 WiFiClient espClient;
@@ -35,28 +37,54 @@ PubSubClient mqtt(espClient);
 Servo lockServo;
 MFRC522 rfid(RFID_SS, RFID_RST);
 
-bool isLocked          = true;
-bool lastDoorClosed    = false;
-unsigned long lastServoMoveMs = 0; // Chống nhiễu SW-420 lúc servo đang quay
+bool isLocked                 = true;
+bool lastDoorClosed           = false;
+unsigned long lastServoMoveMs = 0;
 unsigned long lastVibAlertMs  = 0;
 unsigned long lastTelemetryMs = 0;
 
-// Buzzer không chặn luồng (Non-blocking)
-unsigned long buzzerOffAt = 0;
+// Điều khiển Buzzer & 2 LED tự tắt sau 2.5 giây (Non-blocking)
+unsigned long buzzerOffAt   = 0;
+unsigned long greenLedOffAt = 0;
+unsigned long redLedOffAt   = 0;
 
 void beep(int durationMs) {
   digitalWrite(BUZZER_PIN, HIGH);
   buzzerOffAt = millis() + durationMs;
 }
 
-void handleBuzzer() {
-  if (buzzerOffAt > 0 && millis() >= buzzerOffAt) {
+void triggerGreenLed(int durationMs = LED_PULSE_MS) {
+  digitalWrite(GREEN_LED_PIN, HIGH);
+  greenLedOffAt = millis() + durationMs;
+  // Tắt ngay LED đỏ nếu đang sáng
+  digitalWrite(RED_LED_PIN, LOW);
+  redLedOffAt = 0;
+}
+
+void triggerRedLed(int durationMs = LED_PULSE_MS) {
+  digitalWrite(RED_LED_PIN, HIGH);
+  redLedOffAt = millis() + durationMs;
+  // Tắt ngay LED xanh nếu đang sáng
+  digitalWrite(GREEN_LED_PIN, LOW);
+  greenLedOffAt = 0;
+}
+
+void handleOutputs() {
+  unsigned long now = millis();
+  if (buzzerOffAt > 0 && now >= buzzerOffAt) {
     digitalWrite(BUZZER_PIN, LOW);
     buzzerOffAt = 0;
   }
+  if (greenLedOffAt > 0 && now >= greenLedOffAt) {
+    digitalWrite(GREEN_LED_PIN, LOW);
+    greenLedOffAt = 0;
+  }
+  if (redLedOffAt > 0 && now >= redLedOffAt) {
+    digitalWrite(RED_LED_PIN, LOW);
+    redLedOffAt = 0;
+  }
 }
 
-// Kiểm tra trạng thái cửa đóng (LOW = 2 mảnh Reed áp sát nhau)
 bool isDoorClosed() {
   return digitalRead(REED_PIN) == LOW;
 }
@@ -95,13 +123,14 @@ void publishEvent(const char* eventType, const char* detail, const char* source)
   Serial.printf("[MQTT -> Event] %s\n", buffer);
 }
 
-// ================= 5. ĐIỀU KHIỂN CHỐT (CÓ RÀNG BUỘC REED) =================
+// ================= 5. ĐIỀU KHIỂN CHỐT & LED TRẠNG THÁI =================
 void setLockState(bool lockAction, const char* source) {
-  // Bắt buộc cửa phải đang đóng kín mới cho phép đóng/mở chốt
+  // Bắt buộc cửa phải đang đóng kín mới cho phép thao tác chốt
   if (!isDoorClosed()) {
-    Serial.printf("[TU CHOI] Cua dang MO, khong %s chot (nguon: %s)\n",
+    Serial.printf("[TU CHOI] Cua dang MO, khong %s chot -> LED Do 2.5s (nguon: %s)\n",
                   lockAction ? "KHOA" : "MO", source);
     beep(200);
+    triggerRedLed(); // Sáng LED đỏ 2.5 giây
     publishEvent(lockAction ? "lock_rejected_door_open" : "unlock_rejected_door_open",
                  "Cua dang mo, chan thao tac servo", source);
     return;
@@ -113,16 +142,17 @@ void setLockState(bool lockAction, const char* source) {
     isLocked = true;
     Serial.printf("[SERVO] Da KHOA chot (nguon: %s)\n", source);
   } else {
-    lockServo.write(90);  // Góc mở chốt (đổi thành 180 nếu cơ cấu cần 180 độ)
+    lockServo.write(90);  // Góc mở chốt
     isLocked = false;
-    Serial.printf("[SERVO] Da MO chot (nguon: %s)\n", source);
+    triggerGreenLed();    // Sáng LED xanh 2.5 giây khi mở chốt thành công
+    Serial.printf("[SERVO] Da MO chot thanh cong -> LED Xanh 2.5s (nguon: %s)\n", source);
   }
 
   beep(120);
   publishTelemetry(source);
 }
 
-// ================= 6. NHẬN LỆNH TỪ MQTT (WEB / SUPABASE) =================
+// ================= 6. NHẬN LỆNH TỪ MQTT =================
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   String msg;
   for (unsigned int i = 0; i < length; i++) {
@@ -173,14 +203,18 @@ void setup() {
   Serial.begin(115200);
 
   pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(GREEN_LED_PIN, OUTPUT);
+  pinMode(RED_LED_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(GREEN_LED_PIN, LOW);
+  digitalWrite(RED_LED_PIN, LOW);
+
   pinMode(SW420_PIN, INPUT);
   pinMode(REED_PIN, INPUT_PULLUP);
 
   lockServo.setPeriodHertz(50);
   lockServo.attach(SERVO_PIN, 500, 2400);
 
-  // Chỉ đưa servo về vị trí khóa lúc khởi động nếu cửa đang đóng kín
   lastDoorClosed = isDoorClosed();
   if (lastDoorClosed) {
     lockServo.write(0);
@@ -189,7 +223,7 @@ void setup() {
   } else {
     lockServo.write(90);
     isLocked = false;
-    Serial.println("[BOOT] Cua dang mo -> Giu chot mo de tranh va dap.");
+    Serial.println("[BOOT] Cua dang mo -> Giu chot mo.");
   }
   lastServoMoveMs = millis();
 
@@ -203,7 +237,7 @@ void setup() {
 }
 
 void loop() {
-  handleBuzzer();
+  handleOutputs();
 
   if (WiFi.status() == WL_CONNECTED) {
     if (!mqtt.connected()) {
@@ -215,34 +249,36 @@ void loop() {
   // 1. Theo dõi trạng thái đóng/mở của công tắc từ Reed
   bool currentDoorClosed = isDoorClosed();
   if (currentDoorClosed != lastDoorClosed) {
-    delay(50); // Chống dội tiếp điểm cơ khí
+    delay(50);
     currentDoorClosed = isDoorClosed();
     if (currentDoorClosed != lastDoorClosed) {
       lastDoorClosed = currentDoorClosed;
       Serial.printf("[REED] Trang thai cua: %s\n", currentDoorClosed ? "DONG" : "MO");
 
-      // Nếu cửa bất ngờ bị mở trong khi trạng thái vẫn đang khóa -> Báo động cạy cửa
       if (!currentDoorClosed && isLocked) {
-        Serial.println("[CANH BAO] Phat hien mo cua trai phep!");
+        Serial.println("[CANH BAO] Phat hien mo cua trai phep -> LED Do 2.5s!");
         beep(2000);
+        triggerRedLed(); // Sáng LED đỏ 2.5 giây
         publishEvent("forced_entry", "Cua mo khi chot dang khoa", "reed_sensor");
+        publishTelemetry("reed_sensor");
       } else {
         publishTelemetry("reed_sensor");
       }
     }
   }
 
-  // 2. Đọc cảm biến rung SW-420 (bỏ qua trong 1.5s lúc servo đang quay để tránh báo giả)
+  // 2. Đọc cảm biến rung SW-420
   if (millis() - lastServoMoveMs > 1500 && digitalRead(SW420_PIN) == HIGH) {
     if (millis() - lastVibAlertMs > 3000) {
       lastVibAlertMs = millis();
-      Serial.println("[CANH BAO] Phat hien rung chan / tac dong manh!");
+      Serial.println("[CANH BAO] Phat hien rung chan -> LED Do 2.5s!");
       beep(1000);
+      triggerRedLed(); // Sáng LED đỏ 2.5 giây
       publishEvent("tamper_vibration", "Phat hien rung dong tai cua", "sw420_sensor");
     }
   }
 
-  // 3. Đọc thẻ RFID thật (nếu đã gắn module RC522)
+  // 3. Đọc thẻ RFID thật
   if (rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
     String uid = "";
     for (byte i = 0; i < rfid.uid.size; i++) {
@@ -254,16 +290,17 @@ void loop() {
 
     if (uid == VALID_UID) {
       publishEvent("rfid_authorized", uid.c_str(), "rfid_reader");
-      setLockState(!isLocked, "rfid_reader"); // Đảo trạng thái khóa/mở (chỉ chạy nếu cửa đang đóng)
+      setLockState(!isLocked, "rfid_reader");
     } else {
-      Serial.println("[RFID] The khong hop le!");
+      Serial.println("[RFID] The khong hop le -> LED Do 2.5s!");
       beep(800);
+      triggerRedLed(); // Sáng LED đỏ 2.5 giây
       publishEvent("rfid_denied", uid.c_str(), "rfid_reader");
     }
     rfid.PICC_HaltA();
   }
 
-  // 4. Giả lập test nhanh qua Serial Monitor (nhập 1, 2, 0 rồi nhấn Enter)
+  // 4. Giả lập test nhanh qua Serial Monitor (1, 2, 0)
   if (Serial.available()) {
     char cmd = Serial.read();
     if (cmd == '1') {
@@ -272,8 +309,9 @@ void loop() {
     } else if (cmd == '2') {
       setLockState(true, "serial_test");
     } else if (cmd == '0') {
-      Serial.println("[Terminal] Gia lap the LA!");
+      Serial.println("[Terminal] Gia lap the LA -> LED Do 2.5s!");
       beep(800);
+      triggerRedLed();
       publishEvent("rfid_denied", "UNKNOWN_CARD", "serial_test");
     }
   }
