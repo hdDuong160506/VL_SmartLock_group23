@@ -6,7 +6,9 @@ Tải đúng bản dùng ESP32 thật từ nhánh `Merge`. Trong terminal, chạ
 git clone --branch Merge https://github.com/hdDuong160506/VL_SmartLock_group23.git
 cd VL_SmartLock_group23/SmartLock_Group23_Local
 ```
+
 ## 1. Cấu trúc dự án
+
 ```
 SmartLock_Group23_Local/
   firmware/
@@ -57,7 +59,9 @@ SmartLock_Group23_Local/
 4. Vào **Menu → Import → Select a file** và chọn [flow SmartLock](node-red/SmartLock_Dashboard2_Local.json). Nếu đã có bản SmartLock cũ, sao lưu flow trước rồi thay bằng bản cập nhật. Khi kiểm thử, chỉ dùng một flow gửi lệnh đến ESP32 này.
 5. Kiểm tra broker và các topic theo mục 6. Nhấn **Deploy** rồi chọn **Dashboard 2.0 → Open Dashboard** và mở trang SmartLock.
 6. Với Dashboard tạo mới, trang nằm ở `http://127.0.0.1:1880/smartlock-local/panel`. Nếu trang dùng chung Dashboard có đường dẫn gốc `/dashboard`, mở `http://127.0.0.1:1880/dashboard/panel`. Lấy đường dẫn gốc đang dùng từ nút **Open Dashboard**.
+
 ## 6. Hợp đồng MQTT & quy tắc an toàn trên Dashboard
+
 - Broker mặc định (demo bàn học): `test.mosquitto.org:1883`, thiết bị: `esp32_door_01`.
 - `smartlock/hoc_duong/esp32_door_01/telemetry` (ESP32 → Node-RED): JSON chứa `device_id`, `lock_state` (`locked`/`unlocked`), `door_state` (`closed`/`open`), `source`, `uptime_sec`. ESP32 gửi định kỳ mỗi 30 giây (`heartbeat`) và khi đổi trạng thái.
 - `smartlock/hoc_duong/esp32_door_01/events` (ESP32 → Node-RED): sự kiện `forced_entry`, `tamper_vibration`, `rfid_authorized`, `rfid_denied`, `lock_rejected_door_open`, `unlock_rejected_door_open`.
@@ -80,7 +84,7 @@ Chạy theo thứ tự sau trên mạch demo để bàn. Mở Dashboard và Seri
 | **T5 — Cảnh báo cửa** | Ngay sau T4, đưa nam châm ra xa Reed trên mạch demo. Sau khi kiểm tra, đưa nam châm lại gần. | Serial và nhật ký web có sự kiện `forced_entry`. Web cập nhật cửa **ĐANG MỞ**, LED đỏ và buzzer báo động. |
 | **T6 — RFID** | Với cửa đóng, quét thẻ có UID đã cấu hình trong `VALID_UID`, rồi quét một thẻ khác. | Thẻ hợp lệ tạo `rfid_authorized` và đảo trạng thái chốt. Thẻ khác tạo `rfid_denied`, bật cảnh báo và giữ trạng thái chốt. |
 | **T7 — Cảm biến rung** | Đợi vài giây sau khi servo dừng hẳn rồi tác động nhẹ vào cảm biến SW-420. | Nhật ký có `tamper_vibration`, LED đỏ sáng và buzzer kêu. |
-| **T8 — Offline và khởi động lại** | Tắt nguồn ESP32, giữ Node-RED đang chạy. Sau khi web báo offline, đóng Reed, cấp nguồn lại và thử **MỞ KHÓA**. | Khoảng **60–61 giây từ telemetry cuối**, web báo **OFFLINE**, cửa về **CHƯA RÕ** và hai nút bị khóa. Sau khi bo khởi động và gửi telemetry mới, web báo **ONLINE** và mở khóa được khi cửa đóng. |
+| **T8 — Offline và khởi động lại** | Tắt nguồn ESP32, giữ Node-RED đang chạy. Sau khi web báo offline, đóng Reed và cấp nguồn lại. Đợi web báo **ONLINE** và cửa **ĐÃ ĐÓNG** rồi thử **MỞ KHÓA**. | Khoảng **60–61 giây từ telemetry cuối**, web báo **OFFLINE**, cửa về **CHƯA RÕ** và hai nút bị khóa. Sau khi bo khởi động và gửi telemetry mới, web báo **ONLINE** và mở khóa được khi cửa đóng. |
 | **T9 — Phục hồi Wi-Fi** | Giữ ESP32 có nguồn, tắt rồi bật lại Wi-Fi mà bo đang dùng. | Kiểm tra bo có tự kết nối lại MQTT và web có nhận trạng thái mới. Nếu phải reset bo, đánh dấu **FAIL** và lưu log Serial lúc mất và có lại Wi-Fi. |
 
 Ghi **PASS / FAIL** cho từng bước. Nếu web hiện `CHƯA NHẬN PHẢN HỒI`, đối chiếu thời điểm bấm với Serial để kiểm tra ESP32 có nhận lệnh. Dòng `ESP32 báo` là trạng thái thiết bị gửi về. Ô chốt giữ `UNKNOWN` vì mạch chưa đo vị trí vật lý của chốt.
@@ -94,5 +98,7 @@ node tests/check_dashboard.js
 ```
 
 Kết quả mong đợi bắt đầu bằng `PASS`. Test này chạy logic của flow cục bộ, gồm khóa lệnh khi cửa mở, telemetry cũ, phản hồi đến trễ và watchdog. Các bước T1–T9 dùng để kiểm tra phần cứng và kết nối thực tế.
+
 ## 8. Lưu ý an toàn (Bench Demo)
+
 Cấu hình mặc định trong repo sử dụng MQTT broker công khai `test.mosquitto.org` (không TLS, không xác thực) **chỉ phục vụ demo bàn học (bench demo)**. Không sử dụng cấu hình này cho khóa cửa thật ngoài thực tế khi chưa triển khai broker riêng có TLS/xác thực, phân quyền người dùng và cơ cấu xác nhận chốt vật lý.
