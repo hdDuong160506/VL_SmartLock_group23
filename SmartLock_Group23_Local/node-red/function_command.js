@@ -21,7 +21,7 @@ function reject(reason) {
   return [null, {payload:{kind:'snapshot',state:s}}];
 }
 if (!s.online || !Number.isFinite(s.lastHeartbeatTs) ||
-    now - s.lastHeartbeatTs > HEARTBEAT_TIMEOUT_MS) {
+    now - s.lastHeartbeatTs >= HEARTBEAT_TIMEOUT_MS) {
   return reject('Không gửi lệnh: ESP32 thật chưa có telemetry mới');
 }
 if (s.pending) {
