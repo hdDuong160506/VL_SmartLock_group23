@@ -55,14 +55,13 @@ if (mode === 'wokwi') {
       if (s.online) log('ESP32 mất kết nối (MQTT LWT)');
       s.online = false;
       s.availability = 'OFFLINE';
+      s.lastHeartbeatTs = null;
       // Khong coi du lieu cu la trang thai hien tai neu ESP32 da ngat.
       s.door = 'UNKNOWN';
       s.servoTarget = null;
     } else if (status === 'ONLINE') {
       s.availability = 'ONLINE';
       // Retained ONLINE một mình chưa chứng minh thiết bị đang sống.
-      s.online = Number.isFinite(s.lastHeartbeatTs) &&
-        now - s.lastHeartbeatTs <= HEARTBEAT_TIMEOUT_MS;
     }
   } else if (topic === PREFIX + 'heartbeat') {
     if (asText(msg.payload).trim() === 'ALIVE') {
