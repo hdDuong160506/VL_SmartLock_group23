@@ -1,0 +1,56 @@
+{
+    "id":  "03-face-unlock-integration",
+    "spec":  "Repair ONLY face-ai/src/mqtt_output.py using native Edit. The previous integration delivery was accepted by the Gate and the flow has been verified in the corrected loopback fixture. There is a library-level boundary gap: MqttPublisher(topic=TRUSTED_TOPIC, broker=DEFAULT_BROKER, username=..., password=...) currently skips the trusted LAN and credentials checks found in the CLI. Move or reuse checks to enforce both at MqttPublisher initialization for TRUSTED_TOPIC: validate_trusted_broker() must permit only RFC1918 private/local loopback IPv4 and both non-empty username and password must be supplied. Do this before any Paho client is created. Preserve DEFAULT_TOPIC behavior, public observation mode, optional verified TLS, standard local credential use, and legacy tests/API. No other source files or tests. Output exact required artifact file.",
+    "expected":  [
+                     "face-ai/src/mqtt_output.py"
+                 ],
+    "allowed":  [
+                    "face-ai/src/mqtt_output.py"
+                ],
+    "context_files":  [
+                          "face-ai/src/mqtt_output.py"
+                      ],
+    "tests":  [
+                  [
+                      "node",
+                      ".manager-mode/jobs/check-face-unlock-integration.cjs"
+                  ],
+                  [
+                      "node",
+                      ".manager-mode/jobs/check-face-unlock-policy.cjs"
+                  ],
+                  [
+                      "node",
+                      "tests/check_dashboard.js"
+                  ],
+                  [
+                      "node",
+                      "face-ai/tests/test_node_red.js"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      ".manager-mode/jobs/check-face-ov3660-source.py"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      "-m",
+                      "unittest",
+                      "discover",
+                      "-s",
+                      "face-ai/tests",
+                      "-p",
+                      "test_*.py"
+                  ],
+                  [
+                      "node",
+                      ".manager-mode/jobs/check-face-unlock-local-brokers.cjs"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      ".manager-mode/jobs/check-face-trusted-publisher.py"
+                  ]
+              ]
+}

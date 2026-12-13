@@ -1,0 +1,528 @@
+camera_source.py
+
+Lines 1-129
+"""Frame source abstractions for local image files and webcams."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+import os
+from pathlib import Path
+from typing import Optional, Union
+
+import cv2
+import numpy as np
+
+
+class CameraSourceError(RuntimeError):
+    """Raised when a frame source cannot be opened or read."""
+
+
+def load_image(path: Union[str, Path]) -> np.ndarray:
+    """Decode an image file via pathlib bytes so Unicode Windows paths work."""
+    image_path = Path(path)
+    if not image_path.is_file():
+        raise FileNotFoundError(f"Image file not found: {image_path}")
+    try:
+        raw_bytes = image_path.read_bytes()
+    except OSError as exc:
+        raise CameraSourceError(f"Failed to read image file {image_path}: {exc}") from exc
+    if not raw_bytes:
+        raise CameraSourceError(f"Image file is empty: {image_path}")
+    buffer = np.frombuffer(raw_bytes, dtype=np.uint8)
+    frame = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    if frame is None or frame.size == 0:
+        raise CameraSourceError(f"Failed to decode image file: {image_path}")
+    return frame
+
+
+class FrameSource(ABC):
+    """Replaceable frame source interface supporting read/close and context use."""
+
+    @abstractmethod
+    def read(self) -> Optional[np.ndarray]:
+        """Return the next BGR frame, or None when a finite source is exhausted."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """Release any underlying capture resources promptly."""
+
+    def __enter__(self) -> "FrameSource":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
+
+class ImageSource(FrameSource):
+    """Single-shot frame source backed by a local image file."""
+
+    def __init__(self, path: Union[str, Path]) -> None:
+        self.path = Path(path)
+        self._consumed = False
+        self._closed = False
+
+    def read(self) -> Optional[np.ndarray]:
+        if self._closed or self._consumed:
+            return None
+        self._consumed = True
+        return load_image(self.path)
+
+    def close(self) -> None:
+        self._closed = True
+        self._consumed = True
+
+
+class WebcamSource(FrameSource):
+    """Webcam frame source using OpenCV VideoCapture."""
+
+    def __init__(self, index: int = 0) -> None:
+        self._capture = None
+        self._closed = False
+        if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+            raise ValueError(f"Webcam index must be a non-negative integer, got: {index!r}")
+        self.index = index
+
+    def _open(self) -> None:
+        if self._closed:
+            raise CameraSourceError("Cannot read from a closed WebcamSource")
+        if self._capture is not None:
+            return
+
+        capture = None
+        if os.name == "nt" and hasattr(cv2, "CAP_DSHOW"):
+            try:
+                capture = cv2.VideoCapture(self.index, cv2.CAP_DSHOW)
+                if not capture.isOpened():
+                    capture.release()
+                    capture = None
+            except TypeError:
+                capture = None
+
+        if capture is None:
+            capture = cv2.VideoCapture(self.index)
+
+        if capture is None or not capture.isOpened():
+            if capture is not None:
+                capture.release()
+            raise CameraSourceError(f"Failed to open webcam index {self.index}")
+
+        self._capture = capture
+
+    def read(self) -> np.ndarray:
+        self._open()
+        assert self._capture is not None
+        ok, frame = self._capture.read()
+        if not ok or frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
+            raise CameraSourceError(f"Failed to read frame from webcam index {self.index}")
+        return frame
+
+    def close(self) -> None:
+        self._closed = True
+        capture = getattr(self, "_capture", None)
+        self._capture = None
+        if capture is not None:
+            try:
+                capture.release()
+            except Exception:
+                pass
+
+    def __del__(self) -> None:
+        self.close()
+
+
+main.py
+
+Lines 1-76
+"""CLI entrypoint for the local W12 SmartLock face recognition pipeline."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+import time
+from typing import Any, Optional, Sequence, Tuple
+
+import cv2
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import camera_source
+import enrollment
+import mqtt_output
+import recognition
+import training
+
+DEFAULT_DATA_ROOT = SCRIPT_DIR.parent
+DEFAULT_ENROLL_SAMPLES = 5
+DEFAULT_ENROLL_INTERVAL = 0.4
+DEFAULT_ENROLL_MAX_WAIT = 30.0
+DEFAULT_DEDUP_SECONDS = 3.0
+ENROLL_PREVIEW_WINDOW = "W12 Webcam Enrollment"
+ENROLL_PREVIEW_WAIT_MS = 30
+RECOGNIZE_PREVIEW_WINDOW = "W12 Webcam Recognition"
+RECOGNIZE_PREVIEW_WAIT_MS = 30
+_DEFAULT_CV2_ERROR = cv2.error
+
+
+class _EnrollmentCancelled(RuntimeError):
+    """Raised when the user cancels interactive webcam enrollment."""
+
+
+def _cv2_error_type() -> Any:
+    return getattr(cv2, "error", _DEFAULT_CV2_ERROR)
+
+
+def _eprint(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
+def _emit_event(
+    event: dict[str, Any],
+    publisher: Optional[mqtt_output.MqttPublisher] = None,
+    publish_wait: float = 0.0,
+) -> dict[str, Any]:
+    pub = mqtt_output.public_event(event)
+    print(mqtt_output.serialize_json(pub), file=sys.stdout, flush=True)
+    if event.get("display_name"):
+        _eprint(
+            f"[diag] result={pub['result']} person_id={pub['person_id']} "
+            f"name={event['display_name']} distance={pub['distance']}"
+        )
+    if publisher is not None:
+        publisher.publish_event(pub, wait_timeout=publish_wait)
+    return pub
+
+
+def _emit_error(
+    message: str,
+    threshold: float,
+    source: str,
+    publisher: Optional[mqtt_output.MqttPublisher] = None,
+    publish_wait: float = 0.0,
+) -> int:
+    _eprint(f"Error: {message}")
+    err = recognition.make_error_event(threshold=threshold, source=source, face_count=0)
+    _emit_event(err, publisher=publisher, publish_wait=publish_wait)
+    return 1
+
+
+
+Lines 434-451
+def _cmd_recognize(args: argparse.Namespace) -> int:
+    data_root = Path(args.data_root)
+    source_name = "image" if args.image is not None else "webcam"
+
+    try:
+        threshold = recognition.validate_threshold(args.threshold)
+    except ValueError as exc:
+        _eprint(f"Error: {exc}")
+        return 1
+
+    dedup_seconds = max(0.0, float(args.dedup_seconds))
+    heartbeat_seconds = max(1.0, float(args.heartbeat_seconds))
+
+    publisher: Optional[mqtt_output.MqttPublisher] = None
+    mqtt_connected = False
+    if args.mqtt:
+        try:
+            publisher_kwargs: dict[str, Any] = {
+
+Lines 542-587
+        window_opened = False
+
+        try:
+            with camera_source.WebcamSource(args.webcam) as cam:
+                if preview:
+                    _eprint(
+                        f"[diag] Webcam recognition active on index {args.webcam}. "
+                        "Press Esc, Q, close preview window, or Ctrl+C to stop."
+                    )
+                else:
+                    _eprint(f"[diag] Webcam recognition active on index {args.webcam}. Press Ctrl+C to stop.")
+                try:
+                    while True:
+                        if training.model_signature(data_root) != loaded_sig:
+                            return _emit_error(
+                                "Trained model was invalidated or modified on disk; "
+                                "stopping recognition until retrained/reloaded.",
+                                threshold=threshold,
+                                source="webcam",
+                                publisher=_active_publisher(),
+                                publish_wait=_bounded_wait(),
+                            )
+
+                        if publisher is not None:
+                            publisher.maybe_heartbeat()
+
+                        frame = cam.read()
+                        event = recognition.evaluate(
+                            frame=frame,
+                            detector=detector,
+                            recognizer=recognizer,
+                            labels=labels,
+                            threshold=threshold,
+                            source="webcam",
+                        )
+                        pub = mqtt_output.public_event(event)
+                        now = time.monotonic()
+                        emit, key = _should_emit_webcam(pub, last_key, last_emit_time, now, dedup_seconds)
+                        if emit:
+                            _emit_event(event, publisher=_active_publisher())
+                            last_key = key
+                            last_emit_time = now
+
+                        if preview:
+                            try:
+                                display = _draw_recognize_preview(frame, pub)
+
+Lines 618-636
+                        try:
+                            cv2.destroyWindow(RECOGNIZE_PREVIEW_WINDOW)
+                        except _cv2_error_type():
+                            pass
+        except KeyboardInterrupt:
+            _eprint("[diag] Webcam recognition stopped by user.")
+            return 0
+        except (camera_source.CameraSourceError, ValueError, OSError) as exc:
+            return _emit_error(
+                str(exc),
+                threshold=threshold,
+                source="webcam",
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+    finally:
+        if publisher is not None:
+            publisher.close(send_offline=True, wait_timeout=1.0)
+
+
+Lines 734-774
+
+    # recognize
+    p_rec = subparsers.add_parser("recognize", parents=[shared_root], help="Recognize face(s) from image or webcam")
+    rec_src = p_rec.add_mutually_exclusive_group(required=True)
+    rec_src.add_argument("--image", metavar="FILE", help="Single image path")
+    rec_src.add_argument("--webcam", type=int, metavar="INDEX", help="Webcam device index")
+    p_rec.add_argument(
+        "--threshold",
+        type=float,
+        default=recognition.DEFAULT_THRESHOLD,
+        help=f"Positive finite LBPH distance threshold; smaller is closer (default: {recognition.DEFAULT_THRESHOLD})",
+    )
+    p_rec.add_argument("--mqtt", action="store_true", help="Also publish sanitized events to MQTT")
+    p_rec.add_argument("--broker", default=mqtt_output.DEFAULT_BROKER, help="MQTT broker host")
+    p_rec.add_argument("--port", type=int, default=mqtt_output.DEFAULT_PORT, help="MQTT broker port")
+    p_rec.add_argument(
+        "--dedup-seconds",
+        type=float,
+        default=DEFAULT_DEDUP_SECONDS,
+        help=f"Suppress identical webcam results for this interval in seconds (default: {DEFAULT_DEDUP_SECONDS})",
+    )
+    p_rec.add_argument(
+        "--heartbeat-seconds",
+        type=float,
+        default=mqtt_output.DEFAULT_HEARTBEAT_INTERVAL,
+        help=f"MQTT ONLINE heartbeat interval in seconds (default: {mqtt_output.DEFAULT_HEARTBEAT_INTERVAL})",
+    )
+    p_rec.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="Disable live OpenCV preview window during webcam recognition (for scripts/headless)",
+    )
+
+    # mqtt-test
+    p_mqtt = subparsers.add_parser("mqtt-test", parents=[shared_root], help="Emit or publish a synthetic face_event")
+    p_mqtt.add_argument("--dry-run", action="store_true", help="Validate and print synthetic event without network")
+    p_mqtt.add_argument("--broker", default=mqtt_output.DEFAULT_BROKER, help="MQTT broker host")
+    p_mqtt.add_argument("--port", type=int, default=mqtt_output.DEFAULT_PORT, help="MQTT broker port")
+    p_mqtt.add_argument("--timeout", type=float, default=5.0, help="Bounded network wait in seconds (default: 5.0)")
+
+    return parser
+
+recognition.py
+
+Lines 12-52
+
+CROP_SIZE: Tuple[int, int] = (128, 128)
+DEFAULT_THRESHOLD: float = 65.0
+
+STATUS_RECOGNIZED = "RECOGNIZED"
+STATUS_UNKNOWN = "UNKNOWN"
+STATUS_NO_FACE = "NO_FACE"
+STATUS_MULTIPLE_FACES = "MULTIPLE_FACES"
+STATUS_ERROR = "ERROR"
+
+VALID_SOURCES = ("image", "webcam", "test")
+VALID_STATUSES = (
+    STATUS_RECOGNIZED,
+    STATUS_UNKNOWN,
+    STATUS_NO_FACE,
+    STATUS_MULTIPLE_FACES,
+    STATUS_ERROR,
+)
+
+
+def utc_now_iso() -> str:
+    """Return current UTC time formatted as ISO 8601 with trailing Z."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def validate_threshold(threshold: float) -> float:
+    """Validate that threshold is a finite positive number."""
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise ValueError(f"Threshold must be a finite positive number, got: {threshold!r}")
+    value = float(threshold)
+    if not math.isfinite(value) or value <= 0.0:
+        raise ValueError(f"Threshold must be a finite positive number, got: {threshold!r}")
+    return value
+
+
+def validate_source(source: str) -> str:
+    """Validate that source matches the face_event contract."""
+    if not isinstance(source, str) or source not in VALID_SOURCES:
+        raise ValueError(f"Invalid source {source!r}; expected one of {VALID_SOURCES}")
+    return source
+
+
+Lines 148-183
+                crops.append(crop.copy())
+        return crops
+
+
+def make_error_event(
+    threshold: float = DEFAULT_THRESHOLD,
+    source: str = "test",
+    face_count: int = 0,
+) -> dict[str, Any]:
+    """Construct a contract-compliant ERROR face_event dictionary."""
+    valid_threshold = validate_threshold(threshold)
+    valid_source = validate_source(source)
+    count = int(face_count) if (not isinstance(face_count, bool) and isinstance(face_count, int) and face_count >= 0) else 0
+    return {
+        "type": "face_event",
+        "timestamp": utc_now_iso(),
+        "source": valid_source,
+        "result": STATUS_ERROR,
+        "person_id": None,
+        "distance": None,
+        "threshold": valid_threshold,
+        "face_count": count,
+        "door_action": "NONE",
+    }
+
+
+def evaluate(
+    frame: Any,
+    detector: Any,
+    recognizer: Any,
+    labels: Mapping[int, Mapping[str, Any]],
+    threshold: float = DEFAULT_THRESHOLD,
+    source: str = "test",
+) -> dict[str, Any]:
+    """Run face detection and LBPH recognition on a single frame."""
+    valid_threshold = validate_threshold(threshold)
+
+mqtt_output.py
+
+Lines 20-104
+
+DEFAULT_BROKER = "test.mosquitto.org"
+DEFAULT_PORT = 1883
+DEFAULT_TOPIC = "smartlock/group23/duong2026/demo/face_event"
+DEFAULT_HEARTBEAT_INTERVAL = 5.0
+DEFAULT_WARN_INTERVAL = 10.0
+
+PUBLIC_EVENT_FIELDS = (
+    "type",
+    "timestamp",
+    "source",
+    "result",
+    "person_id",
+    "distance",
+    "threshold",
+    "face_count",
+    "door_action",
+)
+
+
+def serialize_json(payload: Mapping[str, Any]) -> str:
+    """Serialize payload as compact, finite UTF-8 JSON."""
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def public_event(event: Mapping[str, Any]) -> dict[str, Any]:
+    """Return strictly the nine public contract fields, stripping local/sensitive data."""
+    if not isinstance(event, Mapping):
+        raise ValueError("Event must be a mapping")
+
+    event_type = event.get("type", "face_event")
+    if event_type != "face_event":
+        raise ValueError(f"Event type must be 'face_event', got: {event_type!r}")
+
+    timestamp = event.get("timestamp")
+    if timestamp is None:
+        timestamp = recognition.utc_now_iso()
+    elif not isinstance(timestamp, str) or not timestamp.strip():
+        raise ValueError("Event timestamp must be a non-empty ISO 8601 string")
+
+    source = recognition.validate_source(event.get("source"))
+
+    result = event.get("result")
+    if not isinstance(result, str) or result not in recognition.VALID_STATUSES:
+        raise ValueError(f"Invalid result: {result!r}")
+
+    if result == recognition.STATUS_RECOGNIZED:
+        person_id: Optional[str] = enrollment.validate_person_id(event.get("person_id"))
+    else:
+        person_id = None
+
+    raw_distance = event.get("distance")
+    if raw_distance is None:
+        distance: Optional[float] = None
+    else:
+        if isinstance(raw_distance, bool) or not isinstance(raw_distance, (int, float)):
+            raise ValueError(f"Distance must be a finite non-negative number or None, got: {raw_distance!r}")
+        dist_val = float(raw_distance)
+        if not math.isfinite(dist_val) or dist_val < 0.0:
+            raise ValueError(f"Distance must be a finite non-negative number or None, got: {raw_distance!r}")
+        distance = dist_val
+
+    threshold = recognition.validate_threshold(event.get("threshold"))
+
+    raw_face_count = event.get("face_count")
+    if isinstance(raw_face_count, bool) or not isinstance(raw_face_count, int) or raw_face_count < 0:
+        raise ValueError(f"face_count must be a non-negative integer, got: {raw_face_count!r}")
+
+    sanitized = {
+        "type": "face_event",
+        "timestamp": timestamp,
+        "source": source,
+        "result": result,
+        "person_id": person_id,
+        "distance": distance,
+        "threshold": threshold,
+        "face_count": raw_face_count,
+        "door_action": "NONE",
+    }
+    # Ensure strict finite JSON serialization before returning.
+    serialize_json(sanitized)
+    return sanitized
+
+
+def make_status_event(status: str) -> dict[str, str]:
+
+Lines 240-250
+                    return False
+            return True
+        except Exception as exc:
+            self._warn_throttled(f"MQTT publish error: {exc}")
+            return False
+
+    def publish_event(self, event: Mapping[str, Any], wait_timeout: float = 0.0) -> bool:
+        """Sanitize via public_event and publish non-retained JSON to the face_event topic."""
+        clean = public_event(event)
+        return self._publish_payload(serialize_json(clean), wait_timeout=wait_timeout)

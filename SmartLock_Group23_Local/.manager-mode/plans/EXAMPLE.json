@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "example-project",
+  "title": "Example plan — replace after scanning source",
+  "goal": "Example only. Inspect the actual project and create appropriate jobs before running.",
+  "tasks": [
+    {
+      "id": "logic",
+      "title": "Implement core logic",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/logic.json",
+      "allowed": [
+        "src/logic.py"
+      ],
+      "expected": [
+        "src/logic.py"
+      ]
+    },
+    {
+      "id": "ui",
+      "title": "Implement independent interface",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/ui.json",
+      "allowed": [
+        "src/ui.py"
+      ],
+      "expected": [
+        "src/ui.py"
+      ]
+    },
+    {
+      "id": "integration",
+      "title": "Integrate and test",
+      "depends_on": [
+        "logic",
+        "ui"
+      ],
+      "job": ".manager-mode/jobs/integration.json",
+      "allowed": [
+        "src/app.py"
+      ],
+      "expected": [
+        "src/app.py"
+      ]
+    }
+  ]
+}

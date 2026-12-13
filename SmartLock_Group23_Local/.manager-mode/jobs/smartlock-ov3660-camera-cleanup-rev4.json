@@ -1,0 +1,40 @@
+{
+  "id": "04-camera-navigation-cleanup",
+  "spec": "Fix only node-red/SmartLock_Camera_OV3660.json. Preserve all existing IDs and page/navigation behavior. Current FlowFuse Dashboard 1.36.0 ui-template Vue compiler supports the lifecycle hook unmounted() and does not register beforeUnmount(). Chrome real-browser test shows the widget disappears on navigation to /panel, but its detached image keeps fetching MJPEG indefinitely (old image src still /stream and HTTP connection remains active).\n\nUse the supported unmounted() hook. Ensure its cleanup can release the image even after Vue drops its template refs. Capture the current image as soon as Vue creates it, e.g. function ref :ref=\"rememberStreamImage\" on the v-if keyed image, holding the element in widget data. Ignore the function ref's null notifications so cleanup retains the old element after detach, then clear the stored element explicitly in releaseImageElement() before resetting src to about:blank. Keep a DOM ref on the element before its first load too, so navigation during connection cleanup succeeds. Move stale-event checks to compare the event's image with the retained live reference plus the existing attempt metadata, avoiding late callbacks from about:blank, an old element, or a previous request. On unmounted, stop the timer, invalidate the attempt, clear activeSrc, and release the image. Reuse existing release logic where practical.\n\nPreserve saved-URL autoplay on each opening, the LAN URL validation, first-visit setup, Stop, retry, timeouts, status and camera tab layout. Close only the browser image HTTP request. Firmware, capture endpoint, other flows, and tests are outside this job scope. Use native Edit. Manager will run actual Chrome integration tests for both Dashboard configurations, navigation during playback and before first frame, and regressions.",
+  "expected": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "allowed": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "context_files": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "tests": [
+    [
+      "node",
+      ".manager-mode/jobs/check-ov3660-camera-cleanup.cjs"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      ".manager-mode/jobs/verify-ov3660-camera-browser.cjs",
+      ".",
+      "C:/Users/Admin/AppData/Local/Temp/smartlock-camera-verification-879badc2fb/frame.jpg",
+      "current"
+    ],
+    [
+      "node",
+      ".manager-mode/jobs/verify-ov3660-camera-browser.cjs",
+      ".",
+      "C:/Users/Admin/AppData/Local/Temp/smartlock-camera-verification-879badc2fb/frame.jpg"
+    ]
+  ]
+}

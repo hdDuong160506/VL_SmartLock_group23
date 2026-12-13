@@ -1,0 +1,36 @@
+{
+  "id": "w12-recognition-preview-006",
+  "spec": "Add default live OpenCV window for 'recognize --webcam N' to complement existing enrollment preview. Edit only face-ai/src/main.py with native approval-tracked Edit. The read-only context file contains relevant exact source slices. Keep enrollment preview and algorithm, JSON/MQTT contract, model validity, deferred scopes, and 'recognize --image' behavior. Reuse current cv2 import, HighGUI functions and existing _is_preview_window_closed, _cv2_error_type where appropriate. Display a distinct window 'W12 Webcam Recognition', live frame with simple local readable status on a copy (never alter raw camera frame); overlay actual inferred result on every frame even when console/MQTT dedup suppresses events. Display result codes RECOGNIZED/UNKNOWN/NO_FACE/MULTIPLE_FACES/ERROR, pseudonymous person_id for RECOGNIZED, distance and threshold where available, small Esc/Q hint. Use existing recognition.evaluate and mqtt_output.public_event; do not run second detection or add backend/CV dependencies. Pronounce smaller LBPH is closer only if needed, no extra decorative UI, text legible e.g. dark band with OpenCV rectangle and contrasted text. Preserve current terminal JSON and MQTT publishing/dedup/heartbeat. Escape, Q, clicking X, or Ctrl+C stop cleanly with return 0, release camera, destroy owned window, close optional MQTT publisher and send OFFLINE as existing. Use existing webcam streaming code path with optional preview (add --no-preview flag to recognize for scripts/headless independent of enroll flag); render after publishing existing event, explicit focus key processing via cv2.waitKey with small positive delay, preserve previous pacing (--no-preview uses existing sleep). Catch cv2.error from draw/open/show/key, report clear error with --no-preview and normal resource cleanup; no silent switch and make error useful in JSON if appropriate. Venv uses OpenCV WIN32. No new files needed for production. Read-only context is excerpt from actual source; manager owns test/README updates after worker. No changes to tests, documentation, original flow, firmware, training data, no shell.",
+  "expected": [
+    "face-ai/src/main.py"
+  ],
+  "allowed": [
+    "face-ai/src/main.py"
+  ],
+  "context_files": [
+    ".manager-mode/jobs/w12-recognition-preview-006-context.txt"
+  ],
+  "tests": [
+    [
+      "C:/1_HDD/1_MonHoc/7_nam_3_hk_1/VL/my_project/SmartLock_Group23_Local/face-ai/.venv/Scripts/python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "face-ai/tests",
+      "-p",
+      "test_face_ai*.py",
+      "-v"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ]
+  ],
+  "model": "gemini-4-neon-high"
+}

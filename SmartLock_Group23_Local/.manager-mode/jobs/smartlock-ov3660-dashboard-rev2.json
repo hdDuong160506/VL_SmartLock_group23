@@ -1,0 +1,26 @@
+{
+  "id": "02-dashboard-camera",
+  "spec": "Create node-red/SmartLock_Camera_OV3660.json as a FlowFuse Node-RED Dashboard 2.0 import add-on. Only use native Edit on that one expected path. Implement concise Vietnamese UI with URL field, Xem, Dừng, Thử lại, current status, and responsive MJPEG image. Device is a separate AI Thinker ESP32-CAM with OV3660. It already serves HTTP multipart JPEG at http://<current LAN IPv4>:81/stream. Actual firmware and other flows are outside scope.\n\nExport a JSON array of exactly three nodes with stable unique IDs: an enabled new tab labeled SmartLock Camera OV3660, a ui-group named Camera attached to existing page sl23_local_dash_page_20261205 and ordered after overview, and one group-scoped ui-template on the new tab wired to nothing. Do not create a ui-page, ui-base, duplicate overview group, MQTT nodes or proxy. Use ui-group fields page,width:\"12\",height:\"1\",order:2,showTitle:true,visible:true,disabled:false,groupType:\"default\",className:\"\"; use ui-template fields z,group,page:\"\",ui:\"\",name,order:1,width:12,height:0,head:\"\",storeOutMessages:false,passthru:false,resendOnRefresh:false,templateScope:\"local\",className:\"\",x,y,wires:[[]]. The old flow is a different tab and already supplies the page. Provide only the add-on export.\n\nRender with a Vue Options API script containing export default and local scoped-by-class styling. Only create the <img> element when explicitly requested (v-if), and load stream directly in its :src. Bind @load and @error, have a 12-second initial-load timeout with visible message (no automatic retries), and expose manual retry after timeout, error or while active. Use a per-attempt key/cache buster so same URL retries reconnect. Use about:blank or removal of src plus Vue unmount to promptly cancel streams on Stop, edit-and-View, retry or navigation; guard stale events from old attempts. Use beforeUnmount to clear timer and stop image, catch browser storage exceptions. Preserve last valid URL in localStorage including across stop/view; never auto-connect on mount, use browser-only storage and no outbound Node-RED messages. Optionally allow HTTPS for a compatible local fixture, but plain http:// private IPv4 or localhost must work. Validate with the browser URL parser and numeric host ranges for 10/8, 172.16/12, 192.168/16, 127/8 and localhost. Validate exact /stream and reject credential components, embedded alternate hosts and public origins. Allow explicitly entered custom port for local test fixture and client-side retry query parameter. Give placeholder http://192.168.1.13:81/stream as an example only, without any prefilled IP. In error guidance mention same network and current IP. Keep controls labelled and keyboard accessible, status live text, and picture aspect ratio responsive; no external libraries or images.\n\nFor independent widget tests expose Options API methods startStream(), stopStream(), retryStream() and a string data field streamUrl for the input and activeSrc for the rendered image URL (empty string when stopped/error). Use this exact public-to-template naming. In tests mount hook is called with fake storage, then methods on a plain component instance; DOM refs can be absent. Use safe conditional access for refs. Use synchronous methods and cleanup on beforeUnmount. Add no extra files.",
+  "expected": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "allowed": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "context_files": [],
+  "tests": [
+    [
+      "node",
+      ".manager-mode/jobs/check-ov3660-dashboard.cjs"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ]
+  ],
+  "model": null
+}

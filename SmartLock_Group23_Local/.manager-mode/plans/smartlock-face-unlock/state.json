@@ -1,0 +1,126 @@
+{
+  "id": "smartlock-face-unlock",
+  "revision": 2,
+  "approved_hash": "b8161fea999c655467681676e70361012e475f2014fda4e94985ed8bea6d0a66",
+  "tasks": {
+    "01b-ov3660-source-verification": "PASS",
+    "02-face-unlock-policy": "PASS",
+    "03-face-unlock-integration": "PASS"
+  },
+  "events": [
+    {
+      "at": "2026-12-13T14:09:23.294011+00:00",
+      "action": "CREATED"
+    },
+    {
+      "at": "2026-12-13T14:18:30.295755+00:00",
+      "action": "APPROVED",
+      "revision": 1
+    },
+    {
+      "at": "2026-12-13T14:19:46.412945+00:00",
+      "action": "RUNNING",
+      "task": "01-ov3660-face-source"
+    },
+    {
+      "at": "2026-12-13T14:25:36.037508+00:00",
+      "action": "FAILED",
+      "task": "01-ov3660-face-source",
+      "run": ".manager-mode/runs/20261213T141946Z-01-ov3660-face-source-074433ae"
+    },
+    {
+      "at": "2026-12-13T14:28:19.833925+00:00",
+      "action": "RESET_AFTER_REVIEW",
+      "task": "01-ov3660-face-source",
+      "prior": "FAILED"
+    },
+    {
+      "at": "2026-12-13T14:28:43.044737+00:00",
+      "action": "RUNNING",
+      "task": "01-ov3660-face-source"
+    },
+    {
+      "at": "2026-12-13T14:32:37.968773+00:00",
+      "action": "FAILED",
+      "task": "01-ov3660-face-source",
+      "run": ".manager-mode/runs/20261213T142843Z-01-ov3660-face-source-80588cff"
+    },
+    {
+      "at": "2026-12-13T14:33:14.679510+00:00",
+      "action": "RUNNING",
+      "task": "02-face-unlock-policy"
+    },
+    {
+      "at": "2026-12-13T14:38:56.543556+00:00",
+      "action": "FAILED",
+      "task": "02-face-unlock-policy",
+      "run": ".manager-mode/runs/20261213T143314Z-02-face-unlock-policy-0fff8914"
+    },
+    {
+      "at": "2026-12-13T14:40:51.322242+00:00",
+      "action": "RESET_AFTER_REVIEW",
+      "task": "02-face-unlock-policy",
+      "prior": "FAILED"
+    },
+    {
+      "at": "2026-12-13T14:40:51.536713+00:00",
+      "action": "REVISED_REQUIRES_APPROVAL",
+      "revision": 2
+    },
+    {
+      "at": "2026-12-13T14:42:01.871761+00:00",
+      "action": "APPROVED",
+      "revision": 2
+    },
+    {
+      "at": "2026-12-13T14:42:19.250153+00:00",
+      "action": "RUNNING",
+      "task": "01b-ov3660-source-verification"
+    },
+    {
+      "at": "2026-12-13T14:44:18.222785+00:00",
+      "action": "PASS",
+      "task": "01b-ov3660-source-verification",
+      "run": ".manager-mode/runs/20261213T144219Z-01b-ov3660-source-verification-c0e946d2"
+    },
+    {
+      "at": "2026-12-13T14:44:50.806534+00:00",
+      "action": "RUNNING",
+      "task": "02-face-unlock-policy"
+    },
+    {
+      "at": "2026-12-13T14:46:52.222929+00:00",
+      "action": "PASS",
+      "task": "02-face-unlock-policy",
+      "run": ".manager-mode/runs/20261213T144450Z-02-face-unlock-policy-d6c5c122"
+    },
+    {
+      "at": "2026-12-13T14:47:48.727860+00:00",
+      "action": "RUNNING",
+      "task": "03-face-unlock-integration"
+    },
+    {
+      "at": "2026-12-13T14:57:24.451376+00:00",
+      "action": "FAILED",
+      "task": "03-face-unlock-integration",
+      "run": ".manager-mode/runs/20261213T144748Z-03-face-unlock-integration-0cac9718"
+    },
+    {
+      "at": "2026-12-13T14:59:42.552780+00:00",
+      "action": "RESET_AFTER_REVIEW",
+      "task": "03-face-unlock-integration",
+      "prior": "FAILED"
+    },
+    {
+      "at": "2026-12-13T15:00:05.065405+00:00",
+      "action": "RUNNING",
+      "task": "03-face-unlock-integration"
+    },
+    {
+      "at": "2026-12-13T15:01:27.533259+00:00",
+      "action": "PASS",
+      "task": "03-face-unlock-integration",
+      "run": ".manager-mode/runs/20261213T150005Z-03-face-unlock-integration-2510766f"
+    }
+  ]
+}

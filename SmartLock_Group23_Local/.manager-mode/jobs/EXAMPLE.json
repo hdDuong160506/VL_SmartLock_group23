@@ -1,0 +1,9 @@
+{
+  "id": "example-001",
+  "spec": "Implement a deterministic function greeting(name) in demo_greeting.py returning 'Hello, ' + name. Validate name is a nonempty string and raise ValueError otherwise. Standard library only.",
+  "expected": ["demo_greeting.py"],
+  "allowed": ["demo_greeting.py"],
+  "context_files": [],
+  "tests": [["python", "-m", "unittest", "discover", "-s", "tests", "-v"]],
+  "model": null
+}

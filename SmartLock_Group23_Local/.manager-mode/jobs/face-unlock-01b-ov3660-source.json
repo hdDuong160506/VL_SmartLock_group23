@@ -1,0 +1,36 @@
+{
+    "id":  "01b-ov3660-source-verification",
+    "spec":  "Edit ONLY face-ai/src/camera_source.py. Fix Esp32CameraSource.read total timeout for HTTP/1.0 or HTTP Connection: close. http.client.getresponse() detaches conn.sock when response owns the connection. Keep a local reference to the original socket (captured immediately after conn.request) for deadline-based timeouts on each response body read, or an equivalent portable fix. Check absolute deadline after completing the body and before decoding/returning, and close the response explicitly in the cleanup path even if detached. Keep read1, JPEG limits, URL validation, valid real ESP32-CAM /capture compatibility and existing input APIs. A local test sends JPEG parts late but within individual socket timeouts; reject it, and accept valid frames. Use native Edit, exactly the expected file in response. No other source edits.",
+    "expected":  [
+                     "face-ai/src/camera_source.py"
+                 ],
+    "allowed":  [
+                    "face-ai/src/camera_source.py"
+                ],
+    "context_files":  [
+                          "face-ai/src/camera_source.py"
+                      ],
+    "tests":  [
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      ".manager-mode/jobs/check-face-capture-deadline.py"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      ".manager-mode/jobs/check-face-ov3660-source.py"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      "-m",
+                      "unittest",
+                      "discover",
+                      "-s",
+                      "face-ai/tests",
+                      "-p",
+                      "test_*.py"
+                  ]
+              ]
+}

@@ -1,0 +1,27 @@
+{
+    "id":  "02-face-unlock-policy",
+    "spec":  "Repair ONLY node-red/function_face_unlock.js using native Edit. The check failed at the third valid frame because the code uses a guessed MATCH name. Actual W12 Python emits exactly RECOGNIZED, UNKNOWN, NO_FACE, MULTIPLE_FACES, ERROR. External result must be RECOGNIZED for the internal match, never accept external MATCH/MULTI_FACE. Require lowercase canonical UUID4 hex (no hyphens, pattern /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/) matching Python. Keep all test coverage and allowlist / same-source freshness / sequence-gap handling / cool-down / no-face rearm. Reuse Date.parse with a strict ISO UTC check and short validation; remove the duplicated Gregorian date conversion and overgeneralized private-topic heuristics, require exact match to the configured private topic in the smartlock/group23/private namespace. Preserve output shape and default-off behavior. Tests must be unchanged. Source file supplied as read-only context.",
+    "expected":  [
+                     "node-red/function_face_unlock.js"
+                 ],
+    "allowed":  [
+                    "node-red/function_face_unlock.js"
+                ],
+    "context_files":  [
+                          "node-red/function_face_unlock.js"
+                      ],
+    "tests":  [
+                  [
+                      "node",
+                      ".manager-mode/jobs/check-face-unlock-policy.cjs"
+                  ],
+                  [
+                      "node",
+                      "tests/check_dashboard.js"
+                  ],
+                  [
+                      "node",
+                      "face-ai/tests/test_node_red.js"
+                  ]
+              ]
+}

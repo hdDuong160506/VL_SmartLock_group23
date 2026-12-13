@@ -1,0 +1,14 @@
+{
+  "worker_argv": ["agy"],
+  "model": "gemini-4-neon-high",
+  "mode": "accept-edits",
+  "max_calls_per_task": 2,
+  "max_calls_per_project": null,
+  "timeout_seconds": 1200,
+  "test_timeout_seconds": 120,
+  "max_spec_chars": 20000,
+  "max_worker_prompt_chars": 24000,
+  "require_tests": true,
+  "test_executables": ["python", "py", "node", "npm", "npx", "pytest", "uv", "cargo", "go", "dotnet"],
+  "log_directory": null
+}

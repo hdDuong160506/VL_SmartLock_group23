@@ -1,0 +1,101 @@
+{
+  "id": "smartlock-camera-ov3660",
+  "revision": 5,
+  "approved_hash": "5dac54011ac8965984c135779a90412498b425d8881c9baa152ee9ed19459af0",
+  "tasks": {
+    "02-dashboard-camera": "PASS",
+    "03-camera-page-autoplay": "PASS",
+    "04-camera-navigation-cleanup": "PASS",
+    "05-camera-stream-recovery": "PASS"
+  },
+  "events": [
+    {
+      "at": "2026-12-12T08:34:57.425358+00:00",
+      "action": "CREATED"
+    },
+    {
+      "at": "2026-12-12T16:50:38.814770+00:00",
+      "action": "REVISED_REQUIRES_APPROVAL",
+      "revision": 2
+    },
+    {
+      "at": "2026-12-13T09:12:43.150981+00:00",
+      "action": "APPROVED",
+      "revision": 2
+    },
+    {
+      "at": "2026-12-13T09:13:25.597504+00:00",
+      "action": "RUNNING",
+      "task": "02-dashboard-camera"
+    },
+    {
+      "at": "2026-12-13T09:15:48.176838+00:00",
+      "action": "PASS",
+      "task": "02-dashboard-camera",
+      "run": ".manager-mode/runs/20261213T091325Z-02-dashboard-camera-5724c230"
+    },
+    {
+      "at": "2026-12-13T09:22:20.724530+00:00",
+      "action": "REVISED_REQUIRES_APPROVAL",
+      "revision": 3
+    },
+    {
+      "at": "2026-12-13T09:23:48.442842+00:00",
+      "action": "APPROVED",
+      "revision": 3
+    },
+    {
+      "at": "2026-12-13T09:24:02.543255+00:00",
+      "action": "RUNNING",
+      "task": "03-camera-page-autoplay"
+    },
+    {
+      "at": "2026-12-13T09:26:35.188382+00:00",
+      "action": "PASS",
+      "task": "03-camera-page-autoplay",
+      "run": ".manager-mode/runs/20261213T092402Z-03-camera-page-autoplay-3c7bc3ef"
+    },
+    {
+      "at": "2026-12-13T09:28:58.129285+00:00",
+      "action": "REVISED_REQUIRES_APPROVAL",
+      "revision": 4
+    },
+    {
+      "at": "2026-12-13T13:15:33.912240+00:00",
+      "action": "APPROVED",
+      "revision": 4
+    },
+    {
+      "at": "2026-12-13T13:15:47.175805+00:00",
+      "action": "RUNNING",
+      "task": "04-camera-navigation-cleanup"
+    },
+    {
+      "at": "2026-12-13T13:18:46.183703+00:00",
+      "action": "PASS",
+      "task": "04-camera-navigation-cleanup",
+      "run": ".manager-mode/runs/20261213T131547Z-04-camera-navigation-cleanup-d2adc739"
+    },
+    {
+      "at": "2026-12-13T13:43:28.536861+00:00",
+      "action": "REVISED_REQUIRES_APPROVAL",
+      "revision": 5
+    },
+    {
+      "at": "2026-12-13T13:45:35.958474+00:00",
+      "action": "APPROVED",
+      "revision": 5
+    },
+    {
+      "at": "2026-12-13T13:45:48.169123+00:00",
+      "action": "RUNNING",
+      "task": "05-camera-stream-recovery"
+    },
+    {
+      "at": "2026-12-13T13:52:32.872285+00:00",
+      "action": "PASS",
+      "task": "05-camera-stream-recovery",
+      "run": ".manager-mode/runs/20261213T134548Z-05-camera-stream-recovery-d5c55056"
+    }
+  ]
+}

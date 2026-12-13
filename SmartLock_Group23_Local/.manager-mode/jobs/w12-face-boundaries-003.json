@@ -1,0 +1,41 @@
+{
+  "id": "w12-face-boundaries-003",
+  "spec": "Targeted final W12 fixes based on verified edge failures; code currently works on runtime Node-RED, do not rewrite. (1) WebcamSource in face-ai/src/camera_source.py can be partially constructed before validation fails. Invalid --webcam -1 emits ERROR but __del__ calls close and raises unraisable AttributeError about missing _capture. Initialize cleanup state safely before validation, or make close safe on partially initialized objects. Preserve behavior/open file and webcam handling. (2) face-ai/src/recognition.py compares full distance with threshold but serializes round(distance, 4), causing valid RECOGNIZED to serialize a bigger distance than threshold so Node-RED silently drops it. Emit full finite float for both recognized and unknown; Dashboard already formats it to 2 decimals. (3) Dashboard reducer in node-red/SmartLock_Face_W12.json uses normal object maps VALID_SOURCES and VALID_RESULTS, so inherited names such as constructor and __proto__ can bypass the enum truthy test. Use Object.prototype.hasOwnProperty.call on both maps or a Set; preserve format and all runtime behavior. You do not need to rewrite JSON or SFC, use native Edit for small substring replacements. In JSON the relevant JS lines decoded are 'if (typeof obj.source !== \"string\" || !VALID_SOURCES[obj.source]) {' and 'if (typeof obj.result !== \"string\" || !VALID_RESULTS[obj.result]) {'. Preserve topic and IDs. Exactly those three files, no tests/README/old dashboard/firmware changes. Use only native approval-tracked edits. No shell.",
+  "expected": [
+    "face-ai/src/camera_source.py",
+    "face-ai/src/recognition.py",
+    "node-red/SmartLock_Face_W12.json"
+  ],
+  "allowed": [
+    "face-ai/src/camera_source.py",
+    "face-ai/src/recognition.py",
+    "node-red/SmartLock_Face_W12.json"
+  ],
+  "context_files": [
+    "face-ai/src/camera_source.py",
+    "face-ai/src/recognition.py"
+  ],
+  "tests": [
+    [
+      "C:\\Users\\Admin\\AppData\\Local\\Temp\\SmartLock-W12-test-7d377995ada043b2819066251e149f2b\\Scripts\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "face-ai/tests",
+      "-p",
+      "test_face_ai.py",
+      "-v"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ]
+  ],
+  "model": "gemini-4-neon-high"
+}

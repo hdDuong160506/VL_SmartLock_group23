@@ -1,0 +1,256 @@
+"""CLI entrypoint for the local W12 SmartLock face recognition pipeline."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+import time
+from typing import Any, Optional, Sequence, Tuple
+
+import cv2
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import camera_source
+import enrollment
+import mqtt_output
+import recognition
+import training
+
+DEFAULT_DATA_ROOT = SCRIPT_DIR.parent
+DEFAULT_ENROLL_SAMPLES = 5
+DEFAULT_ENROLL_INTERVAL = 0.4
+DEFAULT_ENROLL_MAX_WAIT = 30.0
+DEFAULT_DEDUP_SECONDS = 3.0
+ENROLL_PREVIEW_WINDOW = "W12 Webcam Enrollment"
+ENROLL_PREVIEW_WAIT_MS = 30
+_DEFAULT_CV2_ERROR = cv2.error
+
+
+class _EnrollmentCancelled(RuntimeError):
+    """Raised when the user cancels interactive webcam enrollment."""
+
+
+def _cv2_error_type() -> Any:
+    return getattr(cv2, "error", _DEFAULT_CV2_ERROR)
+
+
+def _eprint(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
+def _emit_event(
+    event: dict[str, Any],
+
+def _is_preview_window_closed(window_name: str) -> bool:
+    prop_visible = getattr(cv2, "WND_PROP_VISIBLE", 1)
+    try:
+        return float(cv2.getWindowProperty(window_name, prop_visible)) < 1.0
+    except _cv2_error_type():
+        return True
+
+
+def _collect_webcam_enrollment_frames(
+def _should_emit_webcam(
+    pub_event: dict[str, Any],
+    last_key: Optional[Tuple[str, Optional[str], int]],
+    last_emit_time: float,
+    now: float,
+    dedup_seconds: float,
+) -> Tuple[bool, Tuple[str, Optional[str], int]]:
+    key = (pub_event["result"], pub_event["person_id"], pub_event["face_count"])
+    if last_key is None or key != last_key:
+        return True, key
+    if (now - last_emit_time) >= dedup_seconds:
+        return True, key
+    return False, key
+
+
+def _cmd_recognize(args: argparse.Namespace) -> int:
+    data_root = Path(args.data_root)
+    source_name = "image" if args.image is not None else "webcam"
+
+    try:
+        threshold = recognition.validate_threshold(args.threshold)
+    except ValueError as exc:
+        _eprint(f"Error: {exc}")
+        return 1
+
+    dedup_seconds = max(0.0, float(args.dedup_seconds))
+    heartbeat_seconds = max(1.0, float(args.heartbeat_seconds))
+
+    publisher: Optional[mqtt_output.MqttPublisher] = None
+    mqtt_connected = False
+    if args.mqtt:
+        try:
+            publisher_kwargs: dict[str, Any] = {
+                "broker": args.broker,
+                "port": args.port,
+            }
+            if args.image is None:
+                publisher_kwargs["heartbeat_interval"] = heartbeat_seconds
+            publisher = mqtt_output.MqttPublisher(**publisher_kwargs)
+            mqtt_connected = bool(publisher.start(connect_timeout=2.0))
+            if mqtt_connected:
+                publisher.publish_status(
+                    "ONLINE",
+                    wait_timeout=1.0 if args.image is not None else 0.0,
+                )
+        except (ValueError, RuntimeError) as exc:
+            _eprint(f"[mqtt] Warning: {exc}; continuing stdout-only")
+            publisher = None
+            mqtt_connected = False
+
+    def _active_publisher() -> Optional[mqtt_output.MqttPublisher]:
+        if publisher is not None and getattr(publisher, "is_connected", mqtt_connected):
+            return publisher
+        return None
+
+    def _bounded_wait() -> float:
+        return 2.0 if _active_publisher() is not None else 0.0
+
+    try:
+        try:
+            recognizer, labels = training.load_model(data_root)
+        except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
+            return _emit_error(
+                str(exc),
+                threshold=threshold,
+                source=source_name,
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+
+        loaded_sig = training.model_signature(data_root)
+        if loaded_sig is None:
+            return _emit_error(
+                "Trained model artifacts are unavailable.",
+                threshold=threshold,
+                source=source_name,
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+
+        try:
+            detector = recognition.HaarDetector()
+        except (FileNotFoundError, RuntimeError, OSError) as exc:
+            return _emit_error(
+                str(exc),
+                threshold=threshold,
+                source=source_name,
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+
+        if args.image is not None:
+            try:
+                with camera_source.ImageSource(args.image) as img_src:
+                    frame = img_src.read()
+            except (FileNotFoundError, camera_source.CameraSourceError, ValueError, OSError) as exc:
+                return _emit_error(
+                    str(exc),
+                    threshold=threshold,
+                    source="image",
+                    publisher=_active_publisher(),
+                    publish_wait=_bounded_wait(),
+                )
+
+            event = recognition.evaluate(
+                frame=frame,
+                detector=detector,
+                recognizer=recognizer,
+                labels=labels,
+                threshold=threshold,
+                source="image",
+            )
+            pub = _emit_event(
+                event,
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+            return 0 if pub["result"] != recognition.STATUS_ERROR else 1
+
+        # Webcam streaming recognition
+        last_key: Optional[Tuple[str, Optional[str], int]] = None
+        last_emit_time = 0.0
+
+        try:
+            with camera_source.WebcamSource(args.webcam) as cam:
+                _eprint(f"[diag] Webcam recognition active on index {args.webcam}. Press Ctrl+C to stop.")
+                while True:
+                    if training.model_signature(data_root) != loaded_sig:
+                        return _emit_error(
+                            "Trained model was invalidated or modified on disk; "
+                            "stopping recognition until retrained/reloaded.",
+                            threshold=threshold,
+                            source="webcam",
+                            publisher=_active_publisher(),
+                            publish_wait=_bounded_wait(),
+                        )
+
+                    if publisher is not None:
+                        publisher.maybe_heartbeat()
+
+                    frame = cam.read()
+                    event = recognition.evaluate(
+                        frame=frame,
+                        detector=detector,
+                        recognizer=recognizer,
+                        labels=labels,
+                        threshold=threshold,
+                        source="webcam",
+                    )
+                    pub = mqtt_output.public_event(event)
+                    now = time.monotonic()
+                    emit, key = _should_emit_webcam(pub, last_key, last_emit_time, now, dedup_seconds)
+                    if emit:
+                        _emit_event(event, publisher=_active_publisher())
+                        last_key = key
+                        last_emit_time = now
+                    time.sleep(0.03)
+        except KeyboardInterrupt:
+            _eprint("[diag] Webcam recognition stopped by user.")
+            return 0
+        except (camera_source.CameraSourceError, ValueError, OSError) as exc:
+            return _emit_error(
+                str(exc),
+                threshold=threshold,
+                source="webcam",
+                publisher=_active_publisher(),
+                publish_wait=_bounded_wait(),
+            )
+    finally:
+        if publisher is not None:
+            publisher.close(send_offline=True, wait_timeout=1.0)
+
+
+    # recognize
+    p_rec = subparsers.add_parser("recognize", parents=[shared_root], help="Recognize face(s) from image or webcam")
+    rec_src = p_rec.add_mutually_exclusive_group(required=True)
+    rec_src.add_argument("--image", metavar="FILE", help="Single image path")
+    rec_src.add_argument("--webcam", type=int, metavar="INDEX", help="Webcam device index")
+    p_rec.add_argument(
+        "--threshold",
+        type=float,
+        default=recognition.DEFAULT_THRESHOLD,
+        help=f"Positive finite LBPH distance threshold; smaller is closer (default: {recognition.DEFAULT_THRESHOLD})",
+    )
+    p_rec.add_argument("--mqtt", action="store_true", help="Also publish sanitized events to MQTT")
+    p_rec.add_argument("--broker", default=mqtt_output.DEFAULT_BROKER, help="MQTT broker host")
+    p_rec.add_argument("--port", type=int, default=mqtt_output.DEFAULT_PORT, help="MQTT broker port")
+    p_rec.add_argument(
+        "--dedup-seconds",
+        type=float,
+        default=DEFAULT_DEDUP_SECONDS,
+        help=f"Suppress identical webcam results for this interval in seconds (default: {DEFAULT_DEDUP_SECONDS})",
+    )
+    p_rec.add_argument(
+        "--heartbeat-seconds",
+        type=float,
+        default=mqtt_output.DEFAULT_HEARTBEAT_INTERVAL,
+        help=f"MQTT ONLINE heartbeat interval in seconds (default: {mqtt_output.DEFAULT_HEARTBEAT_INTERVAL})",
+    )
+

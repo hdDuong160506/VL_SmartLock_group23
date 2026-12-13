@@ -1,0 +1,101 @@
+SmartLock_Dashboard2_Local.json
+[{"id":"sl23_local_dash_tab_20261205","type":"tab","env":[{"name":"SMARTLOCK_DEVICE","value":"wokwi","type":"str"}]},{"id":"sl23_local_dash_broker_20261205","type":"mqtt-broker","name":"SmartLock Group23 Local TEST","broker":"test.mosquitto.org","port":"1883","usetls":false,"protocolVersion":"4"},{"id":"sl23_local_command_20261205","type":"function","z":"sl23_local_dash_tab_20261205","name":"WEB → Kiểm tra lệnh + request_id","outputs":2,"wires":[["sl23_local_mqtt_out_20261205","sl23_local_debug_20261205"],["sl23_local_ui_template_20261205"]]},{"id":"sl23_local_mqtt_out_20261205","type":"mqtt out","z":"sl23_local_dash_tab_20261205","name":"ESP32 CMD (W05)","topic":"","broker":"sl23_local_dash_broker_20261205","wires":[]},{"id":"sl23_local_real_mqtt_in_20261205","type":"mqtt in","z":"sl23_local_dash_tab_20261205","name":"ESP32 Real Telemetry (+)","topic":"smartlock/hoc_duong/esp32_door_01/+","datatype":"auto-detect","broker":"sl23_local_dash_broker_20261205","wires":[["sl23_local_telemetry_20261205"]]}]
+
+SmartLock_Face_W12.json
+[{"id":"sl23_w12_face_tab","type":"tab","env":[]},{"id":"sl23_w12_mqtt_in","type":"mqtt in","z":"sl23_w12_face_tab","name":"Face AI Event In","topic":"smartlock/group23/duong2026/demo/face_event","datatype":"utf8","broker":"sl23_local_dash_broker_20261205","wires":[["sl23_w12_event_state"]]},{"id":"sl23_w12_event_state","type":"function","z":"sl23_w12_face_tab","name":"Face AI Event State Reducer","outputs":1,"wires":[["sl23_w12_ui_template"]]}]
+
+W12 exact match anchors:
+const VALID_SOURCES = {
+        door_action: evt.door_action
+    if (typeof obj.source !== "string" || !Object.prototype.hasOwnProperty.call(VALID_SOURCES, obj.source)) {
+    if (obj.door_action !== "NONE") {
+        door_action: "NONE"
+if (msg && msg.topic === TICK_TOPIC) {
+if (msg.topic !== undefined && msg.topic !== null && msg.topic !== "") {
+    if (typeof msg.topic !== "string" || msg.topic !== EXPECTED_TOPIC) {
+
+main.py lines 626-637
+def _cmd_recognize(args: argparse.Namespace) -> int:
+    data_root = Path(args.data_root)
+    esp32_camera_url = getattr(args, "esp32_camera", None)
+    if args.image is not None:
+        source_name = "image"
+    elif esp32_camera_url is not None:
+        source_name = recognition.SOURCE_ESP32_CAMERA
+    else:
+        source_name = "webcam"
+
+    try:
+        threshold = recognition.validate_threshold(args.threshold)
+
+main.py lines 665-678
+            publisher_kwargs: dict[str, Any] = {
+                "broker": args.broker,
+                "port": args.port,
+            }
+            if args.image is None:
+                publisher_kwargs["heartbeat_interval"] = heartbeat_seconds
+            publisher = mqtt_output.MqttPublisher(**publisher_kwargs)
+            mqtt_connected = bool(publisher.start(connect_timeout=2.0))
+            if mqtt_connected:
+                publisher.publish_status(
+                    "ONLINE",
+                    wait_timeout=1.0 if args.image is not None else 0.0,
+                )
+        except (ValueError, RuntimeError) as exc:
+
+main.py lines 1118-1121
+    p_rec.add_argument("--mqtt", action="store_true", help="Also publish sanitized events to MQTT")
+    p_rec.add_argument("--broker", default=mqtt_output.DEFAULT_BROKER, help="MQTT broker host")
+    p_rec.add_argument("--port", type=int, default=mqtt_output.DEFAULT_PORT, help="MQTT broker port")
+    p_rec.add_argument(
+
+mqtt_output.py lines 165-212
+class MqttPublisher:
+    """Publish-only Paho MQTT v2 client restricted to the SmartLock face_event topic."""
+
+    def __init__(
+        self,
+        broker: str = DEFAULT_BROKER,
+        port: int = DEFAULT_PORT,
+        heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
+        warn_interval: float = DEFAULT_WARN_INTERVAL,
+    ) -> None:
+        if mqtt is None:
+            raise RuntimeError("paho-mqtt>=2.1,<3 is required for MQTT publishing")
+
+        self.broker, self.port = _validate_broker_and_port(broker, port)
+        self.topic = DEFAULT_TOPIC
+        self.heartbeat_interval = max(1.0, float(heartbeat_interval))
+        self.warn_interval = max(1.0, float(warn_interval))
+
+        self._connected = threading.Event()
+        self._last_warn_monotonic = 0.0
+        self._last_heartbeat_monotonic = 0.0
+        self._started = False
+        self._closed = False
+
+        client_id = f"smartlock-face-ai-{uuid.uuid4().hex[:10]}"
+        self._client = mqtt.Client(
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+            client_id=client_id,
+            protocol=mqtt.MQTTv311,
+        )
+        self._client.reconnect_delay_set(min_delay=1, max_delay=15)
+        self._client.will_set(
+            self.topic,
+            payload=serialize_json(make_status_event("OFFLINE")),
+            qos=0,
+            retain=False,
+        )
+        self._client.on_connect = self._on_connect
+        self._client.on_disconnect = self._on_disconnect
+
+    @property
+    def is_connected(self) -> bool:
+        """Return whether the MQTT client currently has an active broker connection."""
+        return self._connected.is_set()
+
+    def _warn_throttled(self, message: str) -> None:
+        now = time.monotonic()
+        if now - self._last_warn_monotonic >= self.warn_interval:

@@ -1,0 +1,32 @@
+{
+    "id":  "smartlock-real-command-002",
+    "spec":  "Keep one page, current paths, IDs and Wokwi ACK behavior. Sync the three Function sources and Vue exactly with the import JSON, which contains their old source. Add tab env SMARTLOCK_DEVICE (str, default wokwi; exact real selects hardware). Init state.deviceMode via env.get when available. In real mode, require online and Reed CLOSED for both commands, one pending, and publish QoS0/nonretained {\"action\":\"lock\"|\"unlock\"} to smartlock/hoc_duong/esp32_door_01/command. Add MQTT in smartlock/hoc_duong/esp32_door_01/+ wired to telemetry. Ignore the other device\u0027s topics in each mode. Retain common tick/watchdog of 60s. Real telemetry/events are JSON; validate device_id esp32_door_01, reject msg.retain===true. Valid live telemetry sets online and refreshes lastHeartbeatTs; map door_state closed/open to CLOSED/OPEN, keep bolt UNKNOWN and servoTarget null. Log events. Real pending expires at 8s including arrival before next tick (CHƯA NHẬN PHẢN HỒI). Only matching live telemetry source web_command with lock_state locked/unlocked resolves as observed state without ACK_MATCHED. Matching live event lock_rejected_door_open or unlock_rejected_door_open from web_command shows TỪ CHỐI, updates door, clears pending. Label ESP32 thật vs Wokwi and correct feedback in existing Vue; disable both real buttons when door not CLOSED; confirm correct target. No firmware changes or deployment.",
+    "expected":  [
+                     "node-red/function_init.js",
+                     "node-red/function_command.js",
+                     "node-red/function_telemetry.js",
+                     "node-red/dashboard_ui_template.vue",
+                     "node-red/SmartLock_Dashboard2_Local.json"
+                 ],
+    "allowed":  [
+                    "node-red/function_init.js",
+                    "node-red/function_command.js",
+                    "node-red/function_telemetry.js",
+                    "node-red/dashboard_ui_template.vue",
+                    "node-red/SmartLock_Dashboard2_Local.json"
+                ],
+    "context_files":  [
+                          "node-red/SmartLock_Dashboard2_Local.json"
+                      ],
+    "tests":  [
+                  [
+                      "node",
+                      "tests/check_dashboard.js"
+                  ],
+                  [
+                      "node",
+                      "C:\\Users\\Admin\\AppData\\Local\\Temp\\SmartLock-control-uat-5fd2a5f1cba24d14ba7d659f42aa7498.js"
+                  ]
+              ],
+    "model":  null
+}

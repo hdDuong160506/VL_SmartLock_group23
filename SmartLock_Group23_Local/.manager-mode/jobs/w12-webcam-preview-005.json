@@ -1,0 +1,36 @@
+{
+  "id": "w12-webcam-preview-005",
+  "spec": "User's MSI Windows OpenCV webcam works, but existing 'enroll --webcam' gives no preview and starts sampling before user can position. Implement in face-ai/src/main.py only. Default webcam enrollment shows a live native OpenCV HighGUI window titled W12 Webcam Enrollment, with a simple centered alignment guide, whether to center exactly one face / no face / multiple, key hint and captured count. Draw on frame.copy(), use original unmirrored BGR data for detection/storage; mirroring display is optional. Open window and show continuous frames before accepting samples; require explicit Space (32) or Enter (13 or 10) while focused to start automatic capture, no frame may be accepted before confirmation (sample on confirmation frame or later). Keep collecting distinct intermittent raw frames only when exactly one face until requested count, preserving default 0.4s sampling interval and existing enroll logic. ESC or q or close (X) cancels fully, including partial samples since persistence happens afterward, with a short user-facing message and nonzero exit. Detect closed window via WND_PROP_VISIBLE after imshow/waitKey; on WIN32 closing can also cause cv2.error when checking; handle gracefully. No camera preview/data actions before existing --consent check. Time limit --max-wait applies to sampling starting at confirmation, separate bounded preview readiness time allowed (use same --max-wait and tell in error/help). Add optional --no-preview to enroll to preserve prior automatic webcam collection for scripts/headless, keep --image behavior, all recognition consumers and JSON untouched. Do not silently switch to capture if preview fails; catch cv2.error from UI and report a clear message with --no-preview option. Always release camera and close only owned window in finally, suppress cleanup cv2.error if already closed. Import cv2 at module level to permit manager tests. Keep main readable with small local preview drawing function only if useful, reuse existing camera and detector; use getWindowProperty during preview and set stable help text. No new packages, no firmware/Node-RED/README/tests edits. Only use approval-tracked native Edit, no shell.",
+  "expected": [
+    "face-ai/src/main.py"
+  ],
+  "allowed": [
+    "face-ai/src/main.py"
+  ],
+  "context_files": [
+    "face-ai/src/main.py"
+  ],
+  "tests": [
+    [
+      "C:/1_HDD/1_MonHoc/7_nam_3_hk_1/VL/my_project/SmartLock_Group23_Local/face-ai/.venv/Scripts/python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "face-ai/tests",
+      "-p",
+      "test_face_ai*.py",
+      "-v"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ]
+  ],
+  "model": "gemini-4-neon-high"
+}

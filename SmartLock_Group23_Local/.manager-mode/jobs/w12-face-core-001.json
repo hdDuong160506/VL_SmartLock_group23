@@ -1,0 +1,40 @@
+{
+  "id": "w12-face-core-001",
+  "spec": "Implement the local W12 face pipeline with original integration code. Reference design only, no external code copied. On Windows use cv2.data Haar frontal face and cv2.face.LBPHFaceRecognizer_create; requirements opencv-contrib-python>=4.12,<5 and paho-mqtt>=2.1,<3 only (numpy transitive). .gitignore local /dataset/, /models/, /.venv/ and bytecode; create dataset/models when used. Six flat importable modules, use native Edit for all existing stubs, no shell. Do not touch firmware, existing flows, tests, Git or live services.\n\nAPIs for independent tests: enrollment.enroll_frames(root, person_id, name, frames, detector, consent=False) returns count, rejects no consent or unsafe/Windows-reserved IDs, stores only grayscale crops from exactly one face (ignore zero/multiple), no record if no valid crops; enrollment.list_people(root) returns a list of dicts with person_id/name; delete_person(root, person_id) returns bool and invalidates trained model/labels; protect participant data and invalidate a model if enrollment changes. Dataset folder per ID with person.json and local PNGs. Coherent model persisted as models/lbph.yml and models/labels.json, atomic file writes where useful; never silently use stale labels. training.train_model(root) requires at least 3 valid images per person; clear error when data invalid or insufficient; training.load_model(root) returns (recognizer, int-keyed labels of dicts with person_id/name). Use same normalize crop function, 128x128 gray, equalization ONCE for both training and prediction. recognition.HaarDetector().detect(frame) returns list of grayscale crops; cv2 grayscale conversion/validation and blank returns []. recognition.evaluate(frame,detector,recognizer,labels,threshold,source) returns event dict. Result statuses RECOGNIZED, UNKNOWN, NO_FACE, MULTIPLE_FACES, ERROR, with finite positive configurable threshold default 65 (smaller LBPH distance better, no probability), only a recognized match returns ID. Include UTC ISO 8601 timestamp, exact type face_event, source image/webcam/test, person_id, distance, threshold, face_count, door_action NONE. Can include local display name before export. Missing model and source errors produce helpful stderr and an ERROR JSON, no traceback for expected problems. Test suites are external contracts.\n\ncamera_source has a replaceable FrameSource read/close interface, WebcamSource index when needed and ImageSource path from cv2.imdecode via pathlib bytes for Unicode Windows paths. Release capture promptly; raise a clear error for failed open/read, no infinite capture. CLI enroll from explicit repeated --image or --webcam INDEX with --samples N, --consent mandatory and clear local data privacy, independent webcam sampling (space frames, bounded overall waiting/fail). Recognize source similarly, webcam Ctrl+C gracefully; image exits after one result. CLI at python -B face-ai/src/main.py, global --data-root defaults face-ai/, commands: enroll PERSON_ID --name NAME --consent --image FILE [--image FILE...] or --webcam INDEX --samples N; list; delete PERSON_ID --yes; train; recognize --image FILE or --webcam INDEX [--threshold N] [--mqtt] [--broker HOST] [--port PORT]; mqtt-test [--dry-run | network] [--broker HOST] [--port PORT]. Recognize logs one compact JSON per emitted result to stdout and stderr for diagnostics. Webcam dedup repeated result/ID/count, emits first and transitions, suppress periodic duplicates over configured time (3s reasonable). When a live model is invalidated by local deletion/change, stop using it until retrained/reloaded (simple check on artifact paths/timestamps).\n\nmqtt_output.public_event(event) returns precisely the nine public fields from contract, removing display name, raw pixels, vectors, local paths and forcing door_action NONE. Use finite JSON and arbitrary user ids restricted to validated pseudonymous schema. Recognize is stdout-only unless --mqtt. MQTT destination group topic smartlock/group23/duong2026/demo/face_event; no subscription, writes to this topic only. Broker default test.mosquitto.org:1883 to match current Node-RED, allow overrides. Paho MQTT v2 callback API and background network loop with reconnect delay; MQTT unavailable may warn on stderr with throttling but processing continues. Send type face_status, status ONLINE/OFFLINE and timestamp on the same topic with fresh heartbeat about 5s on webcam streams, non-retained always; broker LWT optional nonretained OFFLINE. Finite bounded connection/publish wait for mqtt-test without --dry-run, otherwise no network; dry-run emits synthetic valid event. Never put images/data/models on MQTT. Do not synthesize assertions of webcam hardware tests. Write manageable code without unnecessary classes.",
+  "expected": [
+    "face-ai/.gitignore",
+    "face-ai/requirements.txt",
+    "face-ai/src/camera_source.py",
+    "face-ai/src/enrollment.py",
+    "face-ai/src/training.py",
+    "face-ai/src/recognition.py",
+    "face-ai/src/mqtt_output.py",
+    "face-ai/src/main.py"
+  ],
+  "allowed": [
+    "face-ai/.gitignore",
+    "face-ai/requirements.txt",
+    "face-ai/src/camera_source.py",
+    "face-ai/src/enrollment.py",
+    "face-ai/src/training.py",
+    "face-ai/src/recognition.py",
+    "face-ai/src/mqtt_output.py",
+    "face-ai/src/main.py"
+  ],
+  "context_files": [],
+  "tests": [
+    [
+      "C:\\Users\\Admin\\AppData\\Local\\Temp\\SmartLock-W12-test-7d377995ada043b2819066251e149f2b\\Scripts\\python.exe",
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "face-ai/tests",
+      "-p",
+      "test_face_ai.py",
+      "-v"
+    ]
+  ],
+  "model": "gemini-4-neon-high"
+}

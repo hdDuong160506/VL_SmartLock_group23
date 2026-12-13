@@ -1,0 +1,26 @@
+{
+  "id": "smartlock-real-command-004",
+  "spec": "Repair one issue only in existing real-mode telemetry. A live /telemetry packet must have correct device_id, door_state closed/open, and lock_state locked/unlocked before refreshing presence, changing door, or resolving pending. Invalid/incomplete telemetry is ignored; the normal watchdog still applies. Label matching state results as ESP32 báo ĐÃ KHÓA or ESP32 báo ĐÃ MỞ KHÓA, preserving timing and UNKNOWN physical bolt. Keep Wokwi, event handling, eight-second deadline, UI and all other JSON nodes intact. Edit node-red/function_telemetry.js and sync this exact source to func of Function node id sl23_local_telemetry_20261205 in node-red/SmartLock_Dashboard2_Local.json. No other file edits.",
+  "expected": [
+    "node-red/function_telemetry.js",
+    "node-red/SmartLock_Dashboard2_Local.json"
+  ],
+  "allowed": [
+    "node-red/function_telemetry.js",
+    "node-red/SmartLock_Dashboard2_Local.json"
+  ],
+  "context_files": [
+    "node-red/function_telemetry.js"
+  ],
+  "tests": [
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ],
+    [
+      "node",
+      "C:\\Users\\Admin\\AppData\\Local\\Temp\\SmartLock-control-validation-7249949210c14bdd9a4ba9d8f4c58eb1.js"
+    ]
+  ],
+  "model": null
+}

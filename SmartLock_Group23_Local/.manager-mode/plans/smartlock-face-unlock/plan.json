@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "smartlock-face-unlock",
+  "title": "SmartLock Group 23 · Nhận diện OV3660 và mở khóa qua ESP32",
+  "goal": "Tích hợp OV3660 → W12 → Node-RED → ESP32 → servo. Khi nhận diện ổn định đúng người có quyền mở cửa, Node-RED gửi UNLOCK qua bộ kiểm tra lệnh hiện có và hiển thị phản hồi từ ESP32.\n\n## Hiện trạng\n\n- CameraWebServer trên OV3660 có /capture. Dashboard Camera đã xem được camera thật và có chế độ ảnh dự phòng. Lượt đo thực tế cho thấy /stream có lúc ngừng gửi, còn /capture vẫn lấy được từng JPEG và cũng có lúc timeout.\n- W12 đã có đăng ký, mô hình LBPH, nhận diện từ ảnh/webcam và face_event phục vụ hiển thị. 14 test Python và các test Node-RED đã pass. Bộ mô hình ở đường dẫn mặc định và độ chính xác của ảnh OV3660 chưa xác minh trên người dùng thật.\n- Flow dự án đã có giao thức UNLOCK và phản hồi của mạch thật. Node-RED đang chạy trên máy còn dùng flow khóa cũ và chưa có flow W12. Cần kiểm tra mạch servo thật của người làm chung nhận lệnh bằng tay và gửi phản hồi trước khi bật tự mở.\n- W12 demo và flow dự án đang cấu hình broker test.mosquitto.org:1883. Sự kiện MQTT công khai chỉ dùng để quan sát. Dùng broker riêng có xác thực và quyền topic cho nhánh mở khóa và mạch ESP32 thật. Cấu hình xác thực nằm ngoài repo.\n\n## Triển khai\n\n1. Thêm nguồn OV3660 đọc ảnh mới từ /capture vào W12. Dùng cùng pipeline ảnh BGR, Haar và LBPH. Giới hạn thời gian đọc, yêu cầu ảnh hợp lệ và ngắt chuỗi nhận diện khi camera mất kết nối. Giữ CLI ảnh/webcam đang dùng. Ưu tiên thu lại mẫu bằng chính OV3660 ở góc lắp thực tế để đo người đúng và người lạ.\n2. Tạo bộ quyết định mở khóa trong Node-RED, mặc định tắt tự mở. Chỉ xét sự kiện mới từ nguồn OV3660 đã cấu hình, một khuôn mặt, người nằm trong danh sách được mở và kết quả khớp qua nhiều khung mới liên tiếp. Bỏ qua ảnh lẻ, dữ liệu demo/test, sự kiện MQTT retained/cũ/trùng, người lạ, nhiều mặt và lỗi camera. Mỗi lượt nhận diện chỉ gửi một lệnh, đợi người rời khung trước khi nhận lượt mới và có thời gian chờ giữa các lệnh. Nếu mất telemetry, Reed chưa CLOSED hoặc đang chờ lệnh, áp dụng cùng guard của nút mở khóa.\n3. Nối nguồn nhận diện tin cậy với guard UNLOCK hiện có trên flow mạch thật. Phân quyền MQTT để Python chỉ gửi sự kiện khuôn mặt và Node-RED mới gửi command. Dùng telemetry để hiển thị lệnh được chấp nhận, từ chối hoặc hết thời gian chờ. Giữ giao diện Camera, các lệnh web và luồng telemetry của người làm chung. Cập nhật README cách cài, đăng ký và test.\n\n## Phụ thuộc và nghiệm thu\n\n- Task 01 (nguồn OV3660) và task 02 (bộ quyết định) có thể thiết kế và test độc lập. Harness chạy Worker tuần tự. Task 03 phụ thuộc cả hai task và tái sử dụng guard UNLOCK.\n- Test tự động bằng dữ liệu giả và broker thử nghiệm cục bộ. Kiểm tra kết quả đúng/người lạ, mất camera giữa chuỗi, dữ liệu bị trùng hoặc cũ, Reed OPEN, mạch offline, trạng thái đang chờ và lệnh tay trước/sau khi tích hợp.\n- Sau khi các test đạt, nghiệm thu với ESP32-CAM và servo thật trên bàn. Xác nhận phản hồi ESP32 và quan sát servo thực sự quay. Kiểm tra kết quả mô hình với người thật và khả năng nhận nhầm ảnh. LBPH hiện có chỉ đánh giá độ khớp, nên tách rõ mức demo khỏi việc dùng làm cơ chế duy nhất để bảo vệ cửa thật. Không chỉnh logic telemetry của người làm chung nếu chưa có yêu cầu riêng.\n\n## Cập nhật sau khi kiểm tra nguồn OV3660\n\n- Code W12 đã giải mã ảnh 320×240 từ camera thật. Ba bài test nguồn và 14 test W12 đều đạt. Harness chưa xác nhận task 01 do hợp đồng bàn giao và các file chuẩn bị do Codex ghi trùng lúc Worker đang chạy. Không sử dụng trạng thái PASS cho những lượt đó.\n- Bài test bổ sung phát hiện khi HTTP đóng kết nối sau mỗi ảnh và gửi ảnh từng đoạn, thời gian đọc có thể vượt giới hạn. Bổ sung đúng bài kiểm tra timeout này và chạy lại Delivery Gate cho phần đọc camera. Phạm vi các luồng còn lại giữ theo kế hoạch v1.\n- Bài test của task 02 cho thấy bộ quyết định đang dùng tên kết quả MATCH, còn Python phát RECOGNIZED. Sửa đúng hợp đồng W12 và chạy lại bài test cũ trước khi nối servo.",
+  "tasks": [
+    {
+      "id": "01b-ov3660-source-verification",
+      "title": "Hoàn tất nguồn OV3660 và xác minh thời hạn đọc ảnh",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/face-unlock-01b-ov3660-source.json",
+      "allowed": [
+        "face-ai/src/camera_source.py"
+      ],
+      "expected": [
+        "face-ai/src/camera_source.py"
+      ],
+      "acceptance": "Giữ dữ liệu và CLI W12 hiện có. Khi máy chủ camera đóng kết nối sau ảnh và gửi từng phần, toàn bộ thời gian đọc vẫn theo deadline đã cấu hình. Test ảnh lỗi, timeout, kết nối lại, metadata và hồi quy W12 đạt."
+    },
+    {
+      "id": "02-face-unlock-policy",
+      "title": "Kiểm tra quyền và chống phát lặp lệnh mở khóa",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/face-unlock-02-policy.json",
+      "allowed": [
+        "node-red/function_face_unlock.js"
+      ],
+      "expected": [
+        "node-red/function_face_unlock.js"
+      ],
+      "acceptance": "Test độc lập với sự kiện giả. Chỉ một đề nghị UNLOCK cho một lượt người được cấp quyền, bỏ qua nguồn không tin cậy, ảnh lẻ, sự kiện demo, stale/retained/trùng, nhiều mặt, người lạ và mất hình."
+    },
+    {
+      "id": "03-face-unlock-integration",
+      "title": "Nối W12 với luồng mạch thật và phản hồi ESP32",
+      "depends_on": [
+        "01b-ov3660-source-verification",
+        "02-face-unlock-policy"
+      ],
+      "job": ".manager-mode/jobs/face-unlock-03-integration.json",
+      "allowed": [
+        "face-ai/src/main.py",
+        "face-ai/src/mqtt_output.py",
+        "face-ai/README.md",
+        "node-red/SmartLock_Dashboard2_Local.json",
+        "node-red/SmartLock_Face_W12.json",
+        "node-red/function_command.js",
+        "README_HUONG_DAN.md"
+      ],
+      "expected": [
+        "face-ai/src/mqtt_output.py",
+        "node-red/SmartLock_Dashboard2_Local.json",
+        "face-ai/README.md"
+      ],
+      "acceptance": "Cùng trang SmartLock hiển thị nhận diện và kết quả UNLOCK. Broker riêng và guard hiện có hoạt động, mã giữ mặc định tắt auto unlock, sự kiện public không có đường tới command. Kiểm tra cả lệnh tay, W12, camera và quy trình servo thử trên bàn."
+    }
+  ]
+}

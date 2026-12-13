@@ -1,0 +1,39 @@
+{
+    "id":  "01-ov3660-face-source",
+    "spec":  "Repair the already-edited 01 OV3660 implementation using native Edit on approved paths only. Behavior currently passes basic HTTP and CLI tests. Keep enrollment, recognition, existing model and preview behavior. Make these bounded fixes/readability edits so a new approved edit of each file is verified:\n1. camera_source.py: in Esp32CameraSource.read use HTTPResponse.read1 for bounded body chunks where possible so the time budget is checked between reads, and reject JPEG without a terminal EOI marker rather than searching anywhere in the bytes. Keep existing timeout, retry and supported camera API behavior.\n2. main.py: consolidate repeated frame-read error/None and preview key handling in the new ESP32-camera branch using existing helpers/simple shared local logic. Ensure UI remains responsive when a read fails after preview opens; use bounded pacing after fast errors. Keep the same CLI/session/sequence contract.\n3. recognition.py: ensure validate_frame_seq matches JavaScript safe positive integer range (\u003c= 9007199254740991) and tighten validate_session_id for a UUID4 hex value matching version/variant. Preserve the no-metadata preflight error contract and legacy result types.\n4. mqtt_output.py: treat OV3660 camera_id/session_id/frame_seq metadata as one validated set when present; no metadata allowed only for preflight ERROR. Keep legacy schema and privacy fields, unchanged demo credentials/behavior.\nThe Harness outer response \"files\" lists REQUIRED artifacts only, which are exactly [\"face-ai/src/camera_source.py\",\"face-ai/src/main.py\"]. Changes to the two explicitly allowed supporting files are captured independently by the Delivery Gate. Return exactly its required JSON schema with the two required paths in that list. No other files.",
+    "expected":  [
+                     "face-ai/src/camera_source.py",
+                     "face-ai/src/main.py"
+                 ],
+    "allowed":  [
+                    "face-ai/src/camera_source.py",
+                    "face-ai/src/main.py",
+                    "face-ai/src/recognition.py",
+                    "face-ai/src/mqtt_output.py"
+                ],
+    "context_files":  [
+                          ".manager-mode/jobs/face-unlock-01-repair-context.txt"
+                      ],
+    "tests":  [
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      ".manager-mode/jobs/check-face-ov3660-source.py"
+                  ],
+                  [
+                      "C:\\1_HDD\\1_MonHoc\\7_nam_3_hk_1\\VL\\my_project\\SmartLock_Group23_Local\\face-ai\\.venv\\Scripts\\python.exe",
+                      "-B",
+                      "-m",
+                      "unittest",
+                      "discover",
+                      "-s",
+                      "face-ai/tests",
+                      "-p",
+                      "test_*.py"
+                  ],
+                  [
+                      "node",
+                      "face-ai/tests/test_node_red.js"
+                  ]
+              ]
+}

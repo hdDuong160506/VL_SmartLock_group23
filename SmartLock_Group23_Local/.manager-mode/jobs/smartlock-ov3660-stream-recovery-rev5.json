@@ -1,0 +1,30 @@
+{
+  "id": "05-camera-stream-recovery",
+  "spec": "Edit only node-red/SmartLock_Camera_OV3660.json with native Edit. Keep the existing four nodes/IDs, UI and storage key. The real ESP32 HTTP /stream stalls after sending valid JPEGs. Reconnect based on receiving a new complete frame, not an img load callback.\n\nUse cancellable browser fetch and an incremental multipart MJPEG reader, showing complete JPEGs via blob URLs. Handle headers/frames split across network chunks or combined, use ESP32 multipart Content-Length, cap headers/frames/buffers, reject malformed or non-JPEG parts. Revoke obsolete object URLs. Keep the last rendered frame through recovery and fallback. Reset a ~4s deadline on each complete frame, abort stalled read even mid-frame, show 'Đang nối lại' on stall/error/end, then reconnect after bounded delay (0.5-2s). If MJPEG fails repeatedly (e.g. twice within one short window), fall back to the same host/protocol /capture on the standard web port (80 for HTTP), with sequential requests about 0.7-1s apart. For loopback custom-port fixtures, use the existing custom port (non-81). Use a per-request timeout for snapshots. Status while snapshots succeed includes 'Ảnh cập nhật định kỳ', and if snapshots fail or images become stale, say 'Ảnh cũ' while retaining the last image. Continue bounded attempts in snapshot mode, and allow Thử lại to start MJPEG again.\n\nNever allow concurrent active requests. One lifecycle cancellation/generation should invalidate in-flight read, timers, callbacks and retries on Dừng, retry, address change and FlowFuse's supported unmounted() hook. Leave no open HTTP requests when returning to lock. On page mount auto-start saved valid address; first-time input and Lưu và xem still work. Preserve LAN URL validation and Vietnamese UI. Do not change CameraWebServer firmware, deployment settings, other flows or tests. Acceptance verified with browser where stream runs, stalls, reconnects, then fails repeatedly and switches to capture; capture can fail, old frame remains and UI labels it, manual retry recovers and navigation aborts all reads.",
+  "expected": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "allowed": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "context_files": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "tests": [
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      ".manager-mode/jobs/verify-ov3660-recovery-browser.cjs",
+      ".",
+      "C:/Users/Admin/AppData/Local/Temp/smartlock-camera-verification-879badc2fb/frame.jpg",
+      "current"
+    ]
+  ]
+}

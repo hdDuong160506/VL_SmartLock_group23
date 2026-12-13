@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "smartlock-camera-ov3660",
+  "title": "SmartLock Group 23 · Trang Camera OV3660 trong menu Dashboard",
+  "goal": "Thêm mục Camera vào menu điều hướng của web SmartLock. Bấm Camera để mở trang riêng và phát video OV3660 ngay khi đã lưu địa chỉ luồng.\n\n## Tiến độ\n\n- Widget MJPEG từ task 02 đã qua Delivery Gate, ba bài test của Harness và kiểm tra luồng mẫu trong Chrome. Có sẵn thao tác xem, dừng, thử lại và lưu địa chỉ.\n- Bản Node-RED đã lưu dùng cùng ID trang Smart Lock nhưng đặt trang dưới Dashboard /dashboard. Flow gốc trong dự án khai báo /smartlock-local. Trang Camera cần dùng chung Dashboard với trang khóa ở cả hai cách cài.\n- Chưa nghiệm thu trang Camera riêng với ESP32-CAM thật.\n\n## Thay đổi cần triển khai\n\n- Thêm trang Camera có đường dẫn con /camera vào cùng Dashboard với trang khóa. Menu hiện tại dẫn tới /dashboard/camera trên máy người dùng và /smartlock-local/camera khi import vào bản cài mới theo flow của dự án.\n- Chuyển widget hiện có sang trang Camera. Lần đầu nhập URL luồng và lưu. Từ lần sau, bấm Camera để tự phát từ địa chỉ đã lưu. Khi camera đổi IP, nhập địa chỉ mới ngay tại trang Camera. Nếu camera mất kết nối, hiển thị lỗi và cho phép thử lại.\n- Rời trang Camera thì đóng kết nối video. Giữ các nút Dừng và Thử lại. Tái sử dụng flow Camera hiện có và tránh tạo trùng tài nguyên khi cập nhật bản đã import.\n- Giữ trang điều khiển khóa và W12 ở trang hiện tại. Dùng trực tiếp nguồn MJPEG của ESP32-CAM chạy CameraWebServer.\n\n## Kiểm tra\n\n- Có thể chuẩn bị luồng MJPEG mẫu và dựng bản sao Node-RED độc lập với công việc sửa widget.\n- Sau task 03, mở trang khóa rồi bấm mục Camera trong menu. Xác nhận vào đúng URL, tự phát khi đã lưu địa chỉ, không kết nối trước khi mở trang, ngắt khi quay về trang khóa và phát lại khi mở trang Camera lần nữa. Kiểm tra đổi URL, mất kết nối và thử lại. Chạy lại test dashboard khóa và W12.\n- Nghiệm thu mạch thật sau khi test mẫu đạt và laptop cùng mạng với ESP32-CAM. Dùng hotspot đã thử ổn định, lấy IP hiện tại từ Serial Monitor.",
+  "tasks": [
+    {
+      "id": "02-dashboard-camera",
+      "title": "Thêm nhóm Camera và widget MJPEG vào Dashboard SmartLock, với URL cấu hình được và nút điều khiển xem",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/smartlock-ov3660-dashboard-rev2.json",
+      "allowed": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "expected": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "acceptance": "Import bổ sung vào trang sl23_local_dash_page_20261205. Chạy luồng MJPEG mẫu trong trình duyệt. Xem, dừng, thử lại và đổi URL không làm ảnh hưởng flow gốc. Kiểm tra riêng trên mạch thật với hotspot đã dùng."
+    },
+    {
+      "id": "03-camera-page-autoplay",
+      "title": "Đưa Camera vào menu SmartLock và tự phát khi mở trang Camera",
+      "depends_on": [
+        "02-dashboard-camera"
+      ],
+      "job": ".manager-mode/jobs/smartlock-ov3660-camera-page-rev3.json",
+      "allowed": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "expected": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "acceptance": "Camera xuất hiện trong cùng menu với trang điều khiển khóa. Nhấn Camera mở /camera và tự tải MJPEG nếu đã lưu URL. Rời trang đóng kết nối và quay lại phát tiếp. Kiểm tra đường dẫn của bản flow dự án và bản Node-RED đã lưu, URL đổi được, báo lỗi và thử lại được, test khóa và W12 tiếp tục đạt."
+    }
+  ]
+}

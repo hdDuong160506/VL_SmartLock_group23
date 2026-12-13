@@ -1,0 +1,27 @@
+{
+  "id": "03-camera-page-autoplay",
+  "spec": "Update only node-red/SmartLock_Camera_OV3660.json by editing the existing delivered add-on, retaining the current tab, group and widget IDs. Use native Edit. This changes the in-app design from a group below the lock controls to a dedicated navigable Camera page.\n\nAdd one ui-page config node named Camera (stable ID sl23_cam_ov3660_page_20261213, type ui-page, ui sl23_local_dash_base_20261205, path \"/camera\", icon \"videocam\", layout \"grid\", theme sl23_local_dash_theme_20261205, order 4, className \"\", visible true, disabled false). Use the project's grid breakpoints [{name:\"Default\",px:\"0\",cols:\"3\"},{name:\"Tablet\",px:\"576\",cols:\"6\"},{name:\"Small Desktop\",px:\"768\",cols:\"9\"},{name:\"Desktop\",px:\"1024\",cols:\"12\"}]. Point existing Camera ui-group page to that new ID and put it first on that page. Keep the ui-template group-scope, the original tab and other IDs. Export only these four add-on nodes, with no new ui-base/theme/broker/config for the rest of the dashboard. Manager will rebind the ui-page ui reference at install to match the existing dashboard where the existing lock page is under a differently named ui-base /dashboard; the checked-in version must target the canonical base above.\n\nUpdate mounted hook of the existing group-scoped Vue widget: after restoring a valid saved URL from the existing browser-storage key and populating the input, immediately begin the validated stream. With no saved URL, stay idle and show the existing instructions. Label the existing submit button 'Lưu và xem' to indicate first-time setup and address updates. Returning to the Camera page must start a fresh stream automatically, but do not add auto-retry timers, polling or streaming while on other pages. Keep Dừng and Thử lại, LAN-only validation, editable IP, error handling, no-frame timeout and beforeUnmount release of the stream. For @load/@error use a reliable guard against late DOM events from the previous attempt (e.g. also compare Vue current img ref with event.currentTarget and live active src), taking care not to mistake cancellation of an old img or about:blank for the current request. Do not edit other flows, firmware, secrets or tests.",
+  "expected": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "allowed": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "context_files": [
+    "node-red/SmartLock_Camera_OV3660.json"
+  ],
+  "tests": [
+    [
+      "node",
+      ".manager-mode/jobs/check-ov3660-camera-page.cjs"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ],
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ]
+  ]
+}

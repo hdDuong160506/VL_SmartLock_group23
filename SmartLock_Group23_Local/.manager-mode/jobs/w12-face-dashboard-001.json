@@ -1,0 +1,24 @@
+{
+  "id": "w12-face-dashboard-001",
+  "spec": "Implement additive Node-RED Dashboard 2.0 flow only at node-red/SmartLock_Face_W12.json by editing existing JSON stub with native approval-tracked Edit. Existing SmartLock flow is context, reuse broker id sl23_local_dash_broker_20261205 and group sl23_local_dash_group_20261205, no duplicate broker/base/page/group, no edits to original. New tab/nodes prefix sl23_w12_, one MQTT in subscribed exactly smartlock/group23/duong2026/demo/face_event (non-legacy dashboard), no MQTT out, no control topics. Add visible Dashboard 2 ui-template widget in current group (new tab backend), match existing dark UI with compact readable cards/history, use interpolation, no unsafe html and no external images. Show connection/AI health, latest result with pseudonymous person_id, source, LBPH distance/threshold when present, last seen and 30 item history; represent result states including ERROR. Show friendly Vietnamese labels. Include one scoped Status node wired from MQTT in status into reducer and one periodic inject (~1s, topic __w12_tick) wired into reducer, plus optional built-in demo sample only if explicit user clicking (read-only, not needed). Core Function id sl23_w12_event_state parses strings/Buffer/objects defensively, ignores retained or unrelated messages, validates type face_event, result enum RECOGNIZED/UNKNOWN/NO_FACE/MULTIPLE_FACES/ERROR and door_action NONE. Read only allowlisted event fields, never display arbitrary extras; reject inconsistent recognized ID/distance, non-finite data, bad timestamp. Accept adjacent type face_status with ONLINE/OFFLINE and ISO timestamp on the same topic to carry heartbeat; don't append status frames to history. Context stores last event/history and detects no valid AI frame for 15s. Input MQTT disconnected maps MQTT_OFFLINE, when reconnected WAITING until fresh valid frame. For tests output msg.payload object directly {status,last,history,...}: status WAITING at startup, ONLINE for live frames, ERROR for latest error event, AI_OFFLINE for stale/explicit OFFLINE, MQTT_OFFLINE if broker disconnects. last is JSON record, history is array. No wall clock freshness block for delayed but non-retained timestamps within session necessary; use receive time for watchdog. No shell, no firmware changes, no Deploy.",
+  "expected": [
+    "node-red/SmartLock_Face_W12.json"
+  ],
+  "allowed": [
+    "node-red/SmartLock_Face_W12.json"
+  ],
+  "context_files": [
+    "node-red/dashboard_ui_template.vue"
+  ],
+  "tests": [
+    [
+      "node",
+      "face-ai/tests/test_node_red.js"
+    ],
+    [
+      "node",
+      "tests/check_dashboard.js"
+    ]
+  ],
+  "model": "gemini-4-neon-high"
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "smartlock-camera-ov3660",
+  "title": "SmartLock Group 23 · ESP32 + OV3660 lên Dashboard",
+  "goal": "Phát video từ mạch ESP32 + OV3660 qua Wi-Fi cục bộ và xem ngay trên Dashboard SmartLock hiện tại.\n\n## Trạng thái lúc lập kế hoạch\n\n- **Đã hoàn thành** — W12 chạy với ảnh và webcam laptop, có cửa sổ đăng ký và nhận diện. Dashboard W12 đã nhận sự kiện MQTT trong thử nghiệm cục bộ. Kiểm tra lại cả 14 test Python và hai bộ kiểm tra Dashboard đều PASS.\n- **Chưa xác minh** — Model board ESP32, đầu nối và sơ đồ chân OV3660, kết quả khởi tạo camera thật, URL MJPEG thực tế và khả năng hiển thị stream thật trên Dashboard. Lượt test hiện tại xác minh W12 và Dashboard bằng phần mềm.\n- **Cần triển khai** — Camera phát HTTP/MJPEG, widget Camera trong Dashboard hiện tại và kiểm tra tích hợp. Chuyển đầu vào W12 sang ESP32 là bước sau.\n- **Quyết định để duyệt** — Dùng thư mục firmware camera riêng để kiểm thử, dựa trên ví dụ Espressif; dùng Dashboard 2.0 đã có với URL stream cục bộ có thể cấu hình. Xác nhận board và sơ đồ chân trước khi chọn cấu hình. Nếu dùng chính board đang vận hành khóa, chốt cách thử trước khi nạp firmware.\n- **Hợp đồng giao tiếp** — Trang kiểm thử, ảnh JPEG từ /capture và luồng MJPEG từ /stream. Lấy địa chỉ và cổng stream thực tế từ ESP32. Dashboard có thể phát triển với URL mẫu trên localhost. Video đi qua HTTP nội bộ.\n- **Verify trước khi nghiệm thu** — Build đúng board bằng PlatformIO; test widget bằng luồng MJPEG mẫu; xác nhận JPEG, MJPEG và điều khiển SmartLock qua kiểm thử tích hợp; đối chiếu hình thật từ phần cứng trên Dashboard. Ghi riêng kết quả build/test tự động và kết quả kiểm thử mạch thật.\n- Hai task đầu độc lập theo hợp đồng HTTP. Harness 1.1.1 có thể đề xuất cả hai và thực thi Worker lần lượt. Task tích hợp chờ cả hai.",
+  "tasks": [
+    {
+      "id": "01-camera-firmware",
+      "title": "Xác nhận model board/pinout, thử camera, chuẩn bị firmware camera riêng với ảnh JPEG và luồng MJPEG",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/smartlock-ov3660-camera-001.json",
+      "allowed": [
+        "camera-firmware/platformio.ini",
+        "camera-firmware/src/main.cpp",
+        "camera-firmware/include/camera_board.h",
+        "camera-firmware/include/wifi_secrets.example.h",
+        "camera-firmware/.gitignore"
+      ],
+      "expected": [
+        "camera-firmware/platformio.ini",
+        "camera-firmware/src/main.cpp",
+        "camera-firmware/include/camera_board.h",
+        "camera-firmware/include/wifi_secrets.example.h",
+        "camera-firmware/.gitignore"
+      ],
+      "acceptance": "Xác minh pinout theo tài liệu của model thực tế; kiểm thử CameraWebServer trên thiết bị theo bước riêng với quyền nạp khi cần; PlatformIO build đúng board; cấu hình Wi-Fi dùng tệp local; camera cung cấp JPEG và stream trên LAN."
+    },
+    {
+      "id": "02-dashboard-camera",
+      "title": "Nhúng video vào nhóm Camera trên Dashboard SmartLock hiện tại và thử với luồng MJPEG mẫu",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/smartlock-ov3660-dashboard-002.json",
+      "allowed": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "expected": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "acceptance": "JSON import riêng; dùng chung ui-page của SmartLock; URL HTTP MJPEG có thể cấu hình. Thử trong trình duyệt với luồng mẫu. Giữ phần camera độc lập với lệnh khóa và sự kiện W12."
+    },
+    {
+      "id": "03-camera-integration",
+      "title": "Nghiệm thu luồng thật trên Dashboard và ghi hướng dẫn tích hợp có thể lặp lại",
+      "depends_on": [
+        "01-camera-firmware",
+        "02-dashboard-camera"
+      ],
+      "job": ".manager-mode/jobs/smartlock-ov3660-integration-003.json",
+      "allowed": [
+        "camera-firmware/README.md"
+      ],
+      "expected": [
+        "camera-firmware/README.md"
+      ],
+      "acceptance": "Codex quản lý smoke test HTTP/MJPEG và hồi quy W12/Dashboard. Nghiệm thu trên mạch thật bằng mở JPEG, xem stream trực tiếp rồi xem trên Dashboard. Ghi cách tái hiện và kết quả đã xác minh trong hướng dẫn camera."
+    }
+  ]
+}

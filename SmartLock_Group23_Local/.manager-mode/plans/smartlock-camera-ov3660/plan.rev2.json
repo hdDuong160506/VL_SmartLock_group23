@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "smartlock-camera-ov3660",
+  "title": "SmartLock Group 23 · Đưa video OV3660 lên Dashboard hiện tại",
+  "goal": "Hiển thị video trực tiếp từ ESP32-CAM trên trang SmartLock Dashboard 2.0 tại /smartlock-local/panel.\n\n## Tiến độ và phạm vi\n\n- **Đã xác nhận trên mạch thật** — ESP32-CAM chạy CameraWebServer, trình duyệt mở được video HTTP/MJPEG. Mạng Wi-Fi ban đầu bị giật hoặc mất hình khi cảnh chuyển động nhanh. Theo thử nghiệm của người dùng, đổi sang hotspot điện thoại thì video mượt. Dùng hotspot làm mốc khi nghiệm thu.\n- **Cần triển khai** — Một nhóm Camera trên đúng trang SmartLock hiện có. Trình duyệt tải trực tiếp URL MJPEG từ ESP32-CAM. Video chạy trên mạng nội bộ. Firmware camera đang chạy được giữ nguyên.\n- **Chưa xác minh** — Video hiện trong Dashboard trên mạch thật, khả năng báo lỗi và xem lại khi ngắt camera hoặc đổi IP, và hồi quy các phần SmartLock. W12 đọc từ ESP32-CAM thuộc giai đoạn kế tiếp.\n\n## Thiết kế để duyệt\n\n- Flow import bổ sung ở node-red/SmartLock_Camera_OV3660.json. Dùng ui-template có sẵn trên Dashboard 2.0 và liên kết trang sl23_local_dash_page_20261205. Tạo nhóm Camera trên trang đó, giữ flow khóa và W12 hiện tại.\n- Mục Camera cho nhập URL luồng, dạng http://<IP-cua-ESP32>:81/stream. Người dùng lấy IP hiện tại từ Serial Monitor hoặc tab đã xem được. Lưu địa chỉ lần cuối trong trình duyệt để dễ thay khi đổi Wi-Fi hoặc hotspot.\n- Có nút Xem, Dừng và Thử lại khi trình duyệt báo lỗi. Chỉ kết nối khi người dùng mở video. Dừng hoặc rời trang thì ngắt phiên video. Ghi hướng dẫn nghiệm thu dùng một tab video trên camera thật để tránh tranh luồng.\n\n## Kiểm tra và phụ thuộc\n\n1. Codex chuẩn bị kiểm tra import/đường dẫn và một luồng MJPEG mẫu cục bộ. Có thể chuẩn bị độc lập với phần giao diện.\n2. Task 02 tạo flow Dashboard. Sau khi Delivery Gate và test tự động đạt, kiểm tra hiển thị hình, trạng thái lỗi, nút Thử lại, dừng stream và thao tác đổi URL trong một bản Node-RED thử nghiệm. Chạy lại bộ kiểm tra Dashboard SmartLock và W12.\n3. Nghiệm thu mạch thật phụ thuộc Task 02 và ESP32-CAM đang phát trong cùng mạng với trình duyệt. Thử xem hình khi có chuyển động khoảng 2 phút, ngắt/kết nối lại, đổi IP cấu hình, rồi kiểm tra giao diện khóa trong môi trường thử nghiệm. Báo riêng kết quả luồng mẫu, Dashboard và mạch thật.",
+  "tasks": [
+    {
+      "id": "02-dashboard-camera",
+      "title": "Thêm nhóm Camera và widget MJPEG vào Dashboard SmartLock, với URL cấu hình được và nút điều khiển xem",
+      "depends_on": [],
+      "job": ".manager-mode/jobs/smartlock-ov3660-dashboard-rev2.json",
+      "allowed": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "expected": [
+        "node-red/SmartLock_Camera_OV3660.json"
+      ],
+      "acceptance": "Import bổ sung vào trang sl23_local_dash_page_20261205. Chạy luồng MJPEG mẫu trong trình duyệt. Xem, dừng, thử lại và đổi URL không làm ảnh hưởng flow gốc. Kiểm tra riêng trên mạch thật với hotspot đã dùng."
+    }
+  ]
+}
