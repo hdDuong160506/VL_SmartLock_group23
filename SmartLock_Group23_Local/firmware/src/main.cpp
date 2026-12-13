@@ -7,8 +7,20 @@
 #include <MFRC522.h>
 
 // ================= 1. CẤU HÌNH MẠNG & MQTT =================
-const char* WIFI_SSID     = "SSID wifi cua ban";
-const char* WIFI_PASSWORD = "Mat khau wifi cua ban";
+// Tạo file firmware/include/wifi_secrets.h từ wifi_secrets.example.h để điền Wi-Fi local.
+#if defined(__has_include)
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#endif
+#endif
+
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#endif
+
+#ifndef WIFI_PASSWORD
+#define WIFI_PASSWORD ""
+#endif
 
 const char* MQTT_SERVER   = "test.mosquitto.org";
 const int   MQTT_PORT     = 1883;
@@ -229,7 +241,18 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   }
 }
 
+bool hasWifiCredentials() {
+  return strlen(WIFI_SSID) > 0;
+}
+
 void initWiFi() {
+  if (!hasWifiCredentials()) {
+    wasWifiConnected = false;
+    Serial.println("[WiFi] Chua cau hinh WIFI_SSID trong firmware/include/wifi_secrets.h.");
+    Serial.println("[WiFi] Sao chep wifi_secrets.example.h -> wifi_secrets.h va dien Wi-Fi local. Dang chay che do Offline.");
+    return;
+  }
+
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
@@ -270,6 +293,8 @@ void reconnectMQTT() {
 }
 
 void maintainNetwork() {
+  if (!hasWifiCredentials()) return;
+
   bool currentlyConnected = (WiFi.status() == WL_CONNECTED);
 
   if (!currentlyConnected) {
