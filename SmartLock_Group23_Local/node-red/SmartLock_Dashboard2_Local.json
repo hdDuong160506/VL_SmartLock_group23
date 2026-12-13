@@ -10,6 +10,26 @@
         "name": "SMARTLOCK_DEVICE",
         "value": "wokwi",
         "type": "str"
+      },
+      {
+        "name": "SMARTLOCK_FACE_AUTO_UNLOCK",
+        "value": "false",
+        "type": "bool"
+      },
+      {
+        "name": "SMARTLOCK_FACE_CAMERA_ID",
+        "value": "ov3660",
+        "type": "str"
+      },
+      {
+        "name": "SMARTLOCK_FACE_ALLOWED_IDS",
+        "value": "",
+        "type": "str"
+      },
+      {
+        "name": "SMARTLOCK_FACE_TRUSTED_TOPIC",
+        "value": "smartlock/group23/private/face_event",
+        "type": "str"
       }
     ]
   },
@@ -18,6 +38,32 @@
     "type": "mqtt-broker",
     "name": "SmartLock Group23 Local TEST",
     "broker": "test.mosquitto.org",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {}
+  },
+  {
+    "id": "sl23_private_lock_broker_20261213",
+    "type": "mqtt-broker",
+    "name": "SmartLock Group23 Private LAN Broker",
+    "broker": "127.0.0.1",
     "port": "1883",
     "clientid": "",
     "autoConnect": true,
@@ -159,7 +205,7 @@
     "type": "function",
     "z": "sl23_local_dash_tab_20261205",
     "name": "WEB → Kiểm tra lệnh + request_id",
-    "func": "const PREFIX = \"smartlock/group23/duong2026/demo/\";\nconst REAL_COMMAND_TOPIC = \"smartlock/hoc_duong/esp32_door_01/command\";\nconst HEARTBEAT_TIMEOUT_MS = 60000;\nconst now = Date.now();\nlet s = flow.get('sl23_dashboard_state');\nif (!s) {\n  node.warn('Chưa khởi tạo trạng thái Dashboard');\n  return null;\n}\nconst body = msg.payload;\nif (!body || body.action !== 'command' ||\n    !['LOCK','UNLOCK'].includes(body.command)) return null;\nconst rawEnvMode = (typeof env !== 'undefined' && env && typeof env.get === 'function')\n  ? env.get('SMARTLOCK_DEVICE')\n  : undefined;\nconst deviceMode = (s.deviceMode === 'real' || s.deviceMode === 'wokwi')\n  ? s.deviceMode\n  : (rawEnvMode === 'real' ? 'real' : 'wokwi');\ns.deviceMode = deviceMode;\nif (!Array.isArray(s.logs)) s.logs = [];\nfunction log(text) {\n  s.logs.unshift({time:new Date(now).toLocaleTimeString('vi-VN'),message:text});\n  s.logs = s.logs.slice(0,30);\n}\nfunction reject(reason) {\n  s.lastResult = reason;\n  log(reason);\n  flow.set('sl23_dashboard_state', s);\n  return [null, {payload:{kind:'snapshot',state:s}}];\n}\nif (!s.online || !Number.isFinite(s.lastHeartbeatTs) ||\n    now - s.lastHeartbeatTs >= HEARTBEAT_TIMEOUT_MS) {\n  return reject(deviceMode === 'real'\n    ? 'Không gửi lệnh: ESP32 thật chưa có telemetry mới'\n    : 'Không gửi lệnh: ESP32 chưa có heartbeat mới');\n}\nif (s.pending) {\n  return reject(deviceMode === 'real'\n    ? 'Đang chờ phản hồi lệnh trước, không gửi lệnh chồng'\n    : 'Đang chờ ACK, không gửi lệnh chồng');\n}\nif (deviceMode === 'real') {\n  // ESP32 thật yêu cầu Reed CLOSED cho cả LOCK và UNLOCK.\n  if (s.door !== 'CLOSED') {\n    return reject('Không ' + body.command + ': Reed chưa xác nhận cửa CLOSED');\n  }\n  const action = body.command === 'LOCK' ? 'lock' : 'unlock';\n  s.pending = {command:body.command,action:action,sent_at:now,mode:'real'};\n  s.lastResult = 'Đang chờ phản hồi: ' + body.command;\n  log('Web yêu cầu ' + body.command + ' (' + action + ')');\n  flow.set('sl23_dashboard_state',s);\n  const outgoing = {\n    topic: REAL_COMMAND_TOPIC,\n    qos: 0, retain: false,\n    payload: JSON.stringify({action:action})\n  };\n  return [outgoing, {payload:{kind:'snapshot',state:s}}];\n}\n// Không cho cài chốt khi Reed chưa xác nhận cửa đóng.\nif (body.command === 'LOCK' && s.door !== 'CLOSED') {\n  return reject('Không LOCK: Reed chưa xác nhận cửa CLOSED');\n}\nconst id = 'web-' + now + '-' + Math.random().toString(36).slice(2,8);\ns.pending = {command:body.command,request_id:id,sent_at:now};\ns.lastResult = 'Đang chờ ACK: ' + body.command;\nlog('Web yêu cầu ' + body.command + ' (' + id + ')');\nflow.set('sl23_dashboard_state',s);\nconst outgoing = {\n  topic: PREFIX + 'cmd',\n  qos: 0, retain: false,\n  payload: JSON.stringify({command:body.command,request_id:id,source:'node-red'})\n};\nreturn [outgoing, {payload:{kind:'snapshot',state:s}}];",
+    "func": "const PREFIX = \"smartlock/group23/duong2026/demo/\";\nconst REAL_COMMAND_TOPIC = \"smartlock/hoc_duong/esp32_door_01/command\";\nconst HEARTBEAT_TIMEOUT_MS = 60000;\nconst now = Date.now();\nlet s = flow.get('sl23_dashboard_state');\nif (!s) {\n  node.warn('Chưa khởi tạo trạng thái Dashboard');\n  return null;\n}\nconst body = msg.payload;\nif (!body || body.action !== 'command' ||\n    !['LOCK','UNLOCK'].includes(body.command)) return null;\nconst rawEnvMode = (typeof env !== 'undefined' && env && typeof env.get === 'function')\n  ? env.get('SMARTLOCK_DEVICE')\n  : undefined;\nconst deviceMode = (s.deviceMode === 'real' || s.deviceMode === 'wokwi')\n  ? s.deviceMode\n  : (rawEnvMode === 'real' ? 'real' : 'wokwi');\ns.deviceMode = deviceMode;\nif (!Array.isArray(s.logs)) s.logs = [];\nfunction log(text) {\n  s.logs.unshift({time:new Date(now).toLocaleTimeString('vi-VN'),message:text});\n  s.logs = s.logs.slice(0,30);\n}\nfunction reject(reason) {\n  s.lastResult = reason;\n  log(reason);\n  flow.set('sl23_dashboard_state', s);\n  return [null, {payload:{kind:'snapshot',state:s}}];\n}\nconst isFaceOrigin = msg.smartlockOrigin === 'face';\nif (isFaceOrigin && (deviceMode !== 'real' || body.command !== 'UNLOCK')) {\n  return reject(deviceMode !== 'real'\n    ? 'W12 Face AI bị từ chối: chỉ hỗ trợ UNLOCK ở chế độ ESP32 thật (real)'\n    : 'W12 Face AI bị từ chối: chỉ cho phép đề xuất lệnh UNLOCK');\n}\nif (!s.online || !Number.isFinite(s.lastHeartbeatTs) ||\n    now - s.lastHeartbeatTs >= HEARTBEAT_TIMEOUT_MS) {\n  const reason = deviceMode === 'real'\n    ? 'Không gửi lệnh: ESP32 thật chưa có telemetry mới'\n    : 'Không gửi lệnh: ESP32 chưa có heartbeat mới';\n  return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);\n}\nif (s.pending) {\n  const reason = deviceMode === 'real'\n    ? 'Đang chờ phản hồi lệnh trước, không gửi lệnh chồng'\n    : 'Đang chờ ACK, không gửi lệnh chồng';\n  return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);\n}\nif (deviceMode === 'real') {\n  // ESP32 thật yêu cầu Reed CLOSED cho cả LOCK và UNLOCK.\n  if (s.door !== 'CLOSED') {\n    const reason = 'Không ' + body.command + ': Reed chưa xác nhận cửa CLOSED';\n    return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);\n  }\n  const action = body.command === 'LOCK' ? 'lock' : 'unlock';\n  s.pending = {command:body.command,action:action,sent_at:now,mode:'real'};\n  s.lastResult = (isFaceOrigin ? 'W12 Face AI · Đang chờ phản hồi: ' : 'Đang chờ phản hồi: ') + body.command;\n  log(isFaceOrigin\n    ? 'W12 Face AI đề xuất ' + body.command + ' (' + action + ')'\n    : 'Web yêu cầu ' + body.command + ' (' + action + ')');\n  flow.set('sl23_dashboard_state',s);\n  const outgoing = {\n    topic: REAL_COMMAND_TOPIC,\n    qos: 0, retain: false,\n    payload: JSON.stringify({action:action})\n  };\n  return [outgoing, {payload:{kind:'snapshot',state:s}}];\n}\n// Không cho cài chốt khi Reed chưa xác nhận cửa đóng.\nif (body.command === 'LOCK' && s.door !== 'CLOSED') {\n  return reject('Không LOCK: Reed chưa xác nhận cửa CLOSED');\n}\nconst id = 'web-' + now + '-' + Math.random().toString(36).slice(2,8);\ns.pending = {command:body.command,request_id:id,sent_at:now};\ns.lastResult = 'Đang chờ ACK: ' + body.command;\nlog('Web yêu cầu ' + body.command + ' (' + id + ')');\nflow.set('sl23_dashboard_state',s);\nconst outgoing = {\n  topic: PREFIX + 'cmd',\n  qos: 0, retain: false,\n  payload: JSON.stringify({command:body.command,request_id:id,source:'node-red'})\n};\nreturn [outgoing, {payload:{kind:'snapshot',state:s}}];",
     "outputs": 2,
     "timeout": 0,
     "noerr": 0,
@@ -170,11 +216,44 @@
     "y": 180,
     "wires": [
       [
-        "sl23_local_mqtt_out_20261205",
+        "sl23_local_command_route_20261213",
         "sl23_local_debug_20261205"
       ],
       [
         "sl23_local_ui_template_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_local_command_route_20261213",
+    "type": "switch",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "Route CMD topic (Wokwi vs Real)",
+    "property": "topic",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "smartlock/group23/duong2026/demo/cmd",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "smartlock/hoc_duong/esp32_door_01/command",
+        "vt": "str"
+      }
+    ],
+    "checkall": "false",
+    "repair": false,
+    "outputs": 2,
+    "x": 750,
+    "y": 140,
+    "wires": [
+      [
+        "sl23_local_mqtt_out_20261205"
+      ],
+      [
+        "sl23_local_real_mqtt_out_20261213"
       ]
     ]
   },
@@ -192,8 +271,26 @@
     "correl": "",
     "expiry": "",
     "broker": "sl23_local_dash_broker_20261205",
-    "x": 770,
-    "y": 140,
+    "x": 1030,
+    "y": 110,
+    "wires": []
+  },
+  {
+    "id": "sl23_local_real_mqtt_out_20261213",
+    "type": "mqtt out",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "ESP32 Real CMD (Private)",
+    "topic": "smartlock/hoc_duong/esp32_door_01/command",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "sl23_private_lock_broker_20261213",
+    "x": 1050,
+    "y": 170,
     "wires": []
   },
   {
@@ -225,7 +322,7 @@
     "topic": "smartlock/hoc_duong/esp32_door_01/+",
     "qos": "0",
     "datatype": "auto-detect",
-    "broker": "sl23_local_dash_broker_20261205",
+    "broker": "sl23_private_lock_broker_20261213",
     "nl": false,
     "rap": true,
     "rh": 0,
@@ -235,6 +332,47 @@
     "wires": [
       [
         "sl23_local_telemetry_20261205"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_private_face_mqtt_in_20261213",
+    "type": "mqtt in",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "Face AI Private Event (OV3660)",
+    "topic": "smartlock/group23/private/face_event",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "sl23_private_lock_broker_20261213",
+    "nl": false,
+    "rap": true,
+    "rh": 2,
+    "inputs": 0,
+    "x": 190,
+    "y": 90,
+    "wires": [
+      [
+        "sl23_face_unlock_policy_20261213"
+      ]
+    ]
+  },
+  {
+    "id": "sl23_face_unlock_policy_20261213",
+    "type": "function",
+    "z": "sl23_local_dash_tab_20261205",
+    "name": "W12 Face Unlock Policy (Opt-in)",
+    "func": "const STATE_KEY = \"smartlockFaceUnlockState\";\nconst DEFAULT_CAMERA_ID = \"ov3660\";\nconst DEFAULT_TRUSTED_TOPIC = \"smartlock/group23/private/face_event\";\nconst MAX_AGE_MS = 5000;\nconst MAX_FUTURE_MS = 2000;\nconst MAX_FRAME_GAP_MS = 4000;\nconst COOLDOWN_MS = 8000;\nconst REQUIRED_MATCH_STREAK = 3;\nconst REQUIRED_NO_FACE_STREAK = 2;\nconst MAX_RECENT_SESSIONS = 32;\n\nconst SESSION_ID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;\nconst ISO_UTC_RE = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,9}))?(?:Z|\\+00:00)$/;\nconst PRIVATE_TOPIC_RE = /^smartlock\\/group23\\/private\\/[^/\\s+#\\0]+(?:\\/[^/\\s+#\\0]+)*$/;\nconst KNOWN_RESULTS = new Set([\"RECOGNIZED\", \"UNKNOWN\", \"NO_FACE\", \"MULTIPLE_FACES\", \"ERROR\"]);\n\nfunction readEnv(key) {\n    if (typeof env !== \"undefined\" && env !== null) {\n        if (typeof env.get === \"function\") {\n            return env.get(key);\n        }\n        if (Object.prototype.hasOwnProperty.call(env, key)) {\n            return env[key];\n        }\n    }\n    return undefined;\n}\n\nfunction isAllowedPrivateTopic(topic) {\n    return typeof topic === \"string\" && PRIVATE_TOPIC_RE.test(topic);\n}\n\nfunction parseIsoUtcMs(value) {\n    if (typeof value !== \"string\") {\n        return NaN;\n    }\n    const match = ISO_UTC_RE.exec(value);\n    if (!match) {\n        return NaN;\n    }\n    const parsed = Date.parse(value);\n    if (!Number.isFinite(parsed)) {\n        return NaN;\n    }\n    const dt = new Date(parsed);\n    if (\n        dt.getUTCFullYear() !== Number(match[1]) ||\n        dt.getUTCMonth() + 1 !== Number(match[2]) ||\n        dt.getUTCDate() !== Number(match[3]) ||\n        dt.getUTCHours() !== Number(match[4]) ||\n        dt.getUTCMinutes() !== Number(match[5]) ||\n        dt.getUTCSeconds() !== Number(match[6])\n    ) {\n        return NaN;\n    }\n    return parsed;\n}\n\nfunction parseAllowedIds(raw) {\n    const ids = new Set();\n    if (typeof raw !== \"string\") {\n        return ids;\n    }\n    const parts = raw.split(\",\");\n    for (let i = 0; i < parts.length; i += 1) {\n        const id = parts[i].trim();\n        if (id.length > 0) {\n            ids.add(id);\n        }\n    }\n    return ids;\n}\n\nfunction loadState() {\n    const saved = context.get(STATE_KEY);\n    if (saved && typeof saved === \"object\" && !Array.isArray(saved)) {\n        if (!Array.isArray(saved.recentSessions)) {\n            saved.recentSessions = [];\n        }\n        return saved;\n    }\n    return {\n        sessionId: null,\n        lastSeq: 0,\n        lastEventMs: null,\n        lastReceivedMs: null,\n        matchPerson: null,\n        matchStreak: 0,\n        noFaceStreak: 0,\n        latched: false,\n        lastIntentMs: null,\n        recentSessions: []\n    };\n}\n\nfunction resetStreaks(state) {\n    state.matchPerson = null;\n    state.matchStreak = 0;\n    state.noFaceStreak = 0;\n}\n\nconst autoUnlock = readEnv(\"SMARTLOCK_FACE_AUTO_UNLOCK\");\nif (autoUnlock !== true && autoUnlock !== \"true\") {\n    return null;\n}\n\nif (!msg || typeof msg !== \"object\") {\n    return null;\n}\nif (msg.retain === true || msg.retain === \"true\" || msg.retain === 1) {\n    return null;\n}\n\nconst rawTopic = readEnv(\"SMARTLOCK_FACE_TRUSTED_TOPIC\");\nconst trustedTopic =\n    rawTopic === undefined || rawTopic === null || rawTopic === \"\"\n        ? DEFAULT_TRUSTED_TOPIC\n        : rawTopic;\nif (!isAllowedPrivateTopic(trustedTopic) || msg.topic !== trustedTopic) {\n    return null;\n}\n\nconst payload = msg.payload;\nif (\n    !payload ||\n    typeof payload !== \"object\" ||\n    Array.isArray(payload) ||\n    (typeof Buffer !== \"undefined\" && Buffer.isBuffer(payload))\n) {\n    return null;\n}\n\nconst rawCameraId = readEnv(\"SMARTLOCK_FACE_CAMERA_ID\");\nconst expectedCameraId =\n    typeof rawCameraId === \"string\" && rawCameraId.trim() !== \"\"\n        ? rawCameraId.trim()\n        : DEFAULT_CAMERA_ID;\n\nif (\n    payload.type !== \"face_event\" ||\n    payload.source !== \"esp32_camera\" ||\n    payload.camera_id !== expectedCameraId ||\n    payload.door_action !== \"NONE\" ||\n    typeof payload.session_id !== \"string\" ||\n    !SESSION_ID_RE.test(payload.session_id) ||\n    typeof payload.frame_seq !== \"number\" ||\n    !Number.isSafeInteger(payload.frame_seq) ||\n    payload.frame_seq <= 0 ||\n    typeof payload.result !== \"string\" ||\n    !KNOWN_RESULTS.has(payload.result)\n) {\n    return null;\n}\n\nconst nowMs = typeof Date.now === \"function\" ? Date.now() : new Date().getTime();\nconst eventMs = parseIsoUtcMs(payload.timestamp);\nif (!Number.isFinite(nowMs) || !Number.isFinite(eventMs)) {\n    return null;\n}\nconst ageMs = nowMs - eventMs;\nif (ageMs > MAX_AGE_MS || ageMs < -MAX_FUTURE_MS) {\n    return null;\n}\n\nconst allowedIds = parseAllowedIds(readEnv(\"SMARTLOCK_FACE_ALLOWED_IDS\"));\nlet eventKind = \"OTHER\";\nlet matchedPersonId = null;\n\nif (payload.result === \"NO_FACE\") {\n    if (payload.face_count !== 0 || payload.person_id !== null) {\n        return null;\n    }\n    eventKind = \"NO_FACE\";\n} else if (payload.result === \"RECOGNIZED\") {\n    if (\n        typeof payload.face_count !== \"number\" ||\n        !Number.isSafeInteger(payload.face_count) ||\n        payload.face_count < 1\n    ) {\n        return null;\n    }\n    if (payload.face_count === 1) {\n        if (\n            typeof payload.person_id !== \"string\" ||\n            payload.person_id.length === 0 ||\n            typeof payload.distance !== \"number\" ||\n            !Number.isFinite(payload.distance) ||\n            payload.distance < 0 ||\n            typeof payload.threshold !== \"number\" ||\n            !Number.isFinite(payload.threshold) ||\n            payload.threshold <= 0\n        ) {\n            return null;\n        }\n        if (allowedIds.has(payload.person_id) && payload.distance <= payload.threshold) {\n            eventKind = \"MATCH\";\n            matchedPersonId = payload.person_id;\n        }\n    }\n} else if (\n    payload.face_count !== undefined &&\n    payload.face_count !== null &&\n    (typeof payload.face_count !== \"number\" ||\n        !Number.isSafeInteger(payload.face_count) ||\n        payload.face_count < 0)\n) {\n    return null;\n}\n\nconst state = loadState();\nconst sessionId = payload.session_id;\nconst frameSeq = payload.frame_seq;\n\nif (state.sessionId === sessionId) {\n    if (frameSeq <= state.lastSeq) {\n        return null;\n    }\n    const seqGap = frameSeq > state.lastSeq + 1;\n    const timeGap =\n        state.lastEventMs !== null &&\n        (Math.abs(eventMs - state.lastEventMs) > MAX_FRAME_GAP_MS ||\n            nowMs - state.lastReceivedMs > MAX_FRAME_GAP_MS);\n    if (seqGap || timeGap) {\n        resetStreaks(state);\n    }\n} else {\n    if (state.recentSessions.indexOf(sessionId) !== -1) {\n        return null;\n    }\n    if (state.sessionId !== null) {\n        state.recentSessions.push(state.sessionId);\n        while (state.recentSessions.length > MAX_RECENT_SESSIONS) {\n            state.recentSessions.shift();\n        }\n    }\n    state.sessionId = sessionId;\n    resetStreaks(state);\n}\n\nstate.lastSeq = frameSeq;\nstate.lastEventMs = eventMs;\nstate.lastReceivedMs = nowMs;\n\nlet output = null;\n\nif (eventKind === \"NO_FACE\") {\n    state.matchPerson = null;\n    state.matchStreak = 0;\n    state.noFaceStreak += 1;\n    if (state.latched && state.noFaceStreak >= REQUIRED_NO_FACE_STREAK) {\n        state.latched = false;\n        state.noFaceStreak = 0;\n    }\n} else if (eventKind === \"MATCH\") {\n    state.noFaceStreak = 0;\n    if (!state.latched) {\n        if (state.matchPerson === matchedPersonId) {\n            state.matchStreak += 1;\n        } else {\n            state.matchPerson = matchedPersonId;\n            state.matchStreak = 1;\n        }\n        const cooldownElapsed =\n            state.lastIntentMs === null || nowMs - state.lastIntentMs >= COOLDOWN_MS;\n        if (state.matchStreak >= REQUIRED_MATCH_STREAK && cooldownElapsed) {\n            state.latched = true;\n            state.lastIntentMs = nowMs;\n            resetStreaks(state);\n            output = {\n                payload: {\n                    action: \"command\",\n                    command: \"UNLOCK\"\n                },\n                smartlockOrigin: \"face\"\n            };\n        }\n    } else {\n        state.matchPerson = null;\n        state.matchStreak = 0;\n    }\n} else {\n    resetStreaks(state);\n}\n\ncontext.set(STATE_KEY, state);\nreturn output;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 470,
+    "y": 90,
+    "wires": [
+      [
+        "sl23_local_command_20261205"
       ]
     ]
   },

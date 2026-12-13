@@ -28,26 +28,37 @@ function reject(reason) {
   flow.set('sl23_dashboard_state', s);
   return [null, {payload:{kind:'snapshot',state:s}}];
 }
+const isFaceOrigin = msg.smartlockOrigin === 'face';
+if (isFaceOrigin && (deviceMode !== 'real' || body.command !== 'UNLOCK')) {
+  return reject(deviceMode !== 'real'
+    ? 'W12 Face AI bị từ chối: chỉ hỗ trợ UNLOCK ở chế độ ESP32 thật (real)'
+    : 'W12 Face AI bị từ chối: chỉ cho phép đề xuất lệnh UNLOCK');
+}
 if (!s.online || !Number.isFinite(s.lastHeartbeatTs) ||
     now - s.lastHeartbeatTs >= HEARTBEAT_TIMEOUT_MS) {
-  return reject(deviceMode === 'real'
+  const reason = deviceMode === 'real'
     ? 'Không gửi lệnh: ESP32 thật chưa có telemetry mới'
-    : 'Không gửi lệnh: ESP32 chưa có heartbeat mới');
+    : 'Không gửi lệnh: ESP32 chưa có heartbeat mới';
+  return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);
 }
 if (s.pending) {
-  return reject(deviceMode === 'real'
+  const reason = deviceMode === 'real'
     ? 'Đang chờ phản hồi lệnh trước, không gửi lệnh chồng'
-    : 'Đang chờ ACK, không gửi lệnh chồng');
+    : 'Đang chờ ACK, không gửi lệnh chồng';
+  return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);
 }
 if (deviceMode === 'real') {
   // ESP32 thật yêu cầu Reed CLOSED cho cả LOCK và UNLOCK.
   if (s.door !== 'CLOSED') {
-    return reject('Không ' + body.command + ': Reed chưa xác nhận cửa CLOSED');
+    const reason = 'Không ' + body.command + ': Reed chưa xác nhận cửa CLOSED';
+    return reject(isFaceOrigin ? 'W12 Face AI · ' + reason : reason);
   }
   const action = body.command === 'LOCK' ? 'lock' : 'unlock';
   s.pending = {command:body.command,action:action,sent_at:now,mode:'real'};
-  s.lastResult = 'Đang chờ phản hồi: ' + body.command;
-  log('Web yêu cầu ' + body.command + ' (' + action + ')');
+  s.lastResult = (isFaceOrigin ? 'W12 Face AI · Đang chờ phản hồi: ' : 'Đang chờ phản hồi: ') + body.command;
+  log(isFaceOrigin
+    ? 'W12 Face AI đề xuất ' + body.command + ' (' + action + ')'
+    : 'Web yêu cầu ' + body.command + ' (' + action + ')');
   flow.set('sl23_dashboard_state',s);
   const outgoing = {
     topic: REAL_COMMAND_TOPIC,
