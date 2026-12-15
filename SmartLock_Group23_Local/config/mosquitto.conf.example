@@ -1,0 +1,52 @@
+# Smart Lock Group 23 — Private Mosquitto MQTT Broker Configuration Example
+#
+# Huong dan nhanh (khong commit mat khau hoac file cau hinh cuc bo):
+#   1. Sao chep file nay thanh config/mosquitto.conf (file cuc bo, khong commit).
+#   2. Sao chep config/mqtt.acl.example thanh config/mqtt.acl.
+#   3. Tao file mat khau rieng bang mosquitto_passwd (khong dung chung tai khoan):
+#        mosquitto_passwd -c config/mqtt.passwd nodered_lock
+#        mosquitto_passwd config/mqtt.passwd esp32_door_01
+#        mosquitto_passwd config/mqtt.passwd face_ai_ov3660
+#   4. Khoi chay Mosquitto:
+#        mosquitto -c config/mosquitto.conf -v
+
+# Ap dung xac thuc va ACL dong bo cho tat ca listener.
+per_listener_settings false
+allow_anonymous false
+
+# Cap nhat duong dan phu hop tren may chu broker (duong dan tuyet doi khuyen nghi tren Windows).
+password_file config/mqtt.passwd
+acl_file config/mqtt.acl
+
+# Listener mac dinh: chi lang nghe localhost (127.0.0.1:1883).
+# An toan mac dinh cho Node-RED cung may va cac bai test cuc bo; khong mo cong ra LAN/Internet
+# va khong mo cong dieu khien (khong WebSockets, khong dynamic-security control port).
+listener 1883 127.0.0.1
+protocol mqtt
+
+# Listener LAN rieng tuy chon cho ESP32 (esp32_door_01) va may chu W12 tach biet:
+# Bo dau '#' va thay <PRIVATE_LAN_IP> bang IPv4 LAN RFC1918 cu the cua may chay broker
+# (vi du 192.168.1.10 hoac 10.x.x.x). Tranh bind 0.0.0.0 tren mang chia se / Wi-Fi cong cong.
+# Chi dung cong 1883 trong mang LAN rieng tin cay / hotspot rieng va co firewall chan ngoai mang.
+#
+# listener 1883 <PRIVATE_LAN_IP>
+# protocol mqtt
+
+# Tuy chon listener TLS (cong 8883) rieng cho Node-RED va Python W12 (SMARTLOCK_FACE_MQTT_CA_FILE):
+# KHONG bat buoc cho localhost va KHONG phai TLS cua firmware ESP32 hien tai
+# (firmware ESP32 hien ket noi TCP thuong tren mang LAN RFC1918 rieng co user/password + ACL).
+# Chi bo dau '#' khi ban da tu cap CA va chung chi server hop le cho IP/host LAN.
+#
+# listener 8883 <PRIVATE_LAN_IP>
+# protocol mqtt
+# cafile certs/ca.crt
+# certfile certs/server.crt
+# keyfile certs/server.key
+# require_certificate false
+
+# Cau hinh log va luu tru toi thieu
+persistence false
+log_dest stderr
+log_type error
+log_type warning
+log_type notice

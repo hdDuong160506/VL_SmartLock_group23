@@ -1,4 +1,5 @@
 const STATE_KEY = "smartlockFaceUnlockState";
+const ACTIVE_SCAN_KEY = "sl23_active_face_scan";
 const DEFAULT_CAMERA_ID = "ov3660";
 const DEFAULT_TRUSTED_TOPIC = "smartlock/group23/private/face_event";
 const MAX_AGE_MS = 5000;
@@ -10,6 +11,7 @@ const REQUIRED_NO_FACE_STREAK = 2;
 const MAX_RECENT_SESSIONS = 32;
 
 const SESSION_ID_RE = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+const SCAN_ID_RE = /^[0-9a-f]{24,32}$/;
 const ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:Z|\+00:00)$/;
 const PRIVATE_TOPIC_RE = /^smartlock\/group23\/private\/[^/\s+#\0]+(?:\/[^/\s+#\0]+)*$/;
 const KNOWN_RESULTS = new Set(["RECOGNIZED", "UNKNOWN", "NO_FACE", "MULTIPLE_FACES", "ERROR"]);
@@ -24,6 +26,19 @@ function readEnv(key) {
         }
     }
     return undefined;
+}
+
+function readFlow(key) {
+    if (typeof flow !== "undefined" && flow !== null && typeof flow.get === "function") {
+        return flow.get(key);
+    }
+    return undefined;
+}
+
+function writeFlow(key, value) {
+    if (typeof flow !== "undefined" && flow !== null && typeof flow.set === "function") {
+        flow.set(key, value);
+    }
 }
 
 function isAllowedPrivateTopic(topic) {
@@ -77,6 +92,12 @@ function loadState() {
         if (!Array.isArray(saved.recentSessions)) {
             saved.recentSessions = [];
         }
+        if (!Array.isArray(saved.grantedScanIds)) {
+            saved.grantedScanIds = [];
+        }
+        if (saved.activeScanId === undefined) {
+            saved.activeScanId = null;
+        }
         return saved;
     }
     return {
@@ -89,7 +110,9 @@ function loadState() {
         noFaceStreak: 0,
         latched: false,
         lastIntentMs: null,
-        recentSessions: []
+        recentSessions: [],
+        activeScanId: null,
+        grantedScanIds: []
     };
 }
 
@@ -160,6 +183,41 @@ if (!Number.isFinite(nowMs) || !Number.isFinite(eventMs)) {
 const ageMs = nowMs - eventMs;
 if (ageMs > MAX_AGE_MS || ageMs < -MAX_FUTURE_MS) {
     return null;
+}
+
+// On-demand scan gate is ALWAYS active (SMARTLOCK_FACE_REQUIRE_SCAN cannot be bypassed).
+const scanGateActive = true;
+
+let activeScan = null;
+let currentScanId = null;
+
+if (scanGateActive) {
+    if (typeof payload.scan_id !== "string" || !SCAN_ID_RE.test(payload.scan_id)) {
+        return null;
+    }
+    const candidate = readFlow(ACTIVE_SCAN_KEY);
+    if (
+        !candidate ||
+        typeof candidate !== "object" ||
+        Array.isArray(candidate) ||
+        typeof candidate.scanId !== "string" ||
+        !SCAN_ID_RE.test(candidate.scanId) ||
+        candidate.scanId !== payload.scan_id ||
+        typeof candidate.expiresAt !== "number" ||
+        !Number.isFinite(candidate.expiresAt) ||
+        nowMs >= candidate.expiresAt ||
+        candidate.cancelled === true ||
+        candidate.ended === true
+    ) {
+        return null;
+    }
+    const activeCameraId =
+        candidate.cameraId !== undefined ? candidate.cameraId : candidate.camera_id;
+    if (activeCameraId !== undefined && activeCameraId !== expectedCameraId) {
+        return null;
+    }
+    activeScan = candidate;
+    currentScanId = payload.scan_id;
 }
 
 const allowedIds = parseAllowedIds(readEnv("SMARTLOCK_FACE_ALLOWED_IDS"));
@@ -237,6 +295,12 @@ if (state.sessionId === sessionId) {
     resetStreaks(state);
 }
 
+if (scanGateActive && state.activeScanId !== currentScanId) {
+    state.activeScanId = currentScanId;
+    state.latched = false;
+    resetStreaks(state);
+}
+
 state.lastSeq = frameSeq;
 state.lastEventMs = eventMs;
 state.lastReceivedMs = nowMs;
@@ -253,7 +317,11 @@ if (eventKind === "NO_FACE") {
     }
 } else if (eventKind === "MATCH") {
     state.noFaceStreak = 0;
-    if (!state.latched) {
+    const alreadyGrantedForScan =
+        scanGateActive &&
+        (state.grantedScanIds.indexOf(currentScanId) !== -1 ||
+            (activeScan && activeScan.intentAt !== undefined && activeScan.intentAt !== null));
+    if (!state.latched && !alreadyGrantedForScan) {
         if (state.matchPerson === matchedPersonId) {
             state.matchStreak += 1;
         } else {
@@ -266,10 +334,20 @@ if (eventKind === "NO_FACE") {
             state.latched = true;
             state.lastIntentMs = nowMs;
             resetStreaks(state);
+            if (scanGateActive) {
+                state.grantedScanIds.push(currentScanId);
+                while (state.grantedScanIds.length > MAX_RECENT_SESSIONS) {
+                    state.grantedScanIds.shift();
+                }
+                activeScan.intentAt = nowMs;
+                activeScan.intentPersonId = matchedPersonId;
+                writeFlow(ACTIVE_SCAN_KEY, activeScan);
+            }
             output = {
                 payload: {
                     action: "command",
-                    command: "UNLOCK"
+                    command: "UNLOCK",
+                    scan_id: currentScanId
                 },
                 smartlockOrigin: "face"
             };

@@ -1,0 +1,28 @@
+# Smart Lock Group 23 — Mosquitto least-privilege MQTT ACL example
+# Pair with allow_anonymous false and password_file created via mosquitto_passwd.
+# Never grant wildcard or broad topic write access.
+
+# 1. Face AI (Python OV3660): read private scan requests, write private face status and face_event only
+user face_ai_ov3660
+topic read smartlock/group23/private/face_scan/request
+topic write smartlock/group23/private/face_scan/status
+topic write smartlock/group23/private/face_event
+
+# 2. Node-RED server: read private Face AI and ESP32 state/events/ack; write explicit command and scan request only
+user nodered_lock
+topic read smartlock/group23/private/face_event
+topic read smartlock/group23/private/face_scan/status
+topic read smartlock/hoc_duong/esp32_door_01/telemetry
+topic read smartlock/hoc_duong/esp32_door_01/events
+topic read smartlock/hoc_duong/esp32_door_01/availability
+topic read smartlock/hoc_duong/esp32_door_01/ack
+topic write smartlock/hoc_duong/esp32_door_01/command
+topic write smartlock/group23/private/face_scan/request
+
+# 3. ESP32 real door lock: read only its command topic; write its own events/telemetry/ack/availability
+user esp32_door_01
+topic read smartlock/hoc_duong/esp32_door_01/command
+topic write smartlock/hoc_duong/esp32_door_01/events
+topic write smartlock/hoc_duong/esp32_door_01/telemetry
+topic write smartlock/hoc_duong/esp32_door_01/ack
+topic write smartlock/hoc_duong/esp32_door_01/availability

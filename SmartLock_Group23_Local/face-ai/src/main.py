@@ -20,6 +20,7 @@ import camera_source
 import enrollment
 import mqtt_output
 import recognition
+import scan_session
 import training
 
 DEFAULT_DATA_ROOT = SCRIPT_DIR.parent
@@ -29,6 +30,7 @@ DEFAULT_ENROLL_MAX_WAIT = 30.0
 DEFAULT_DEDUP_SECONDS = 3.0
 DEFAULT_CAMERA_ID = recognition.DEFAULT_CAMERA_ID
 DEFAULT_CAPTURE_INTERVAL = 0.8
+DEFAULT_SCAN_SUBSCRIBE_TIMEOUT = mqtt_output.DEFAULT_SUBSCRIBE_TIMEOUT
 ENROLL_PREVIEW_WINDOW = "W12 Webcam Enrollment"
 ENROLL_PREVIEW_WAIT_MS = 30
 RECOGNIZE_PREVIEW_WINDOW = "W12 Webcam Recognition"
@@ -88,6 +90,7 @@ def _emit_error(
     camera_id: Optional[str] = None,
     session_id: Optional[str] = None,
     frame_seq: Optional[int] = None,
+    scan_id: Optional[str] = None,
 ) -> int:
     _eprint(f"Error: {message}")
     err = recognition.make_error_event(
@@ -97,6 +100,7 @@ def _emit_error(
         camera_id=camera_id,
         session_id=session_id,
         frame_seq=frame_seq,
+        scan_id=scan_id,
     )
     _emit_event(err, publisher=publisher, publish_wait=publish_wait)
     return 1
@@ -623,13 +627,162 @@ def _should_emit_webcam(
     return False, key
 
 
+def _run_esp32_on_demand(
+    *,
+    data_root: Path,
+    esp32_camera_url: str,
+    camera_id: str,
+    capture_interval: float,
+    threshold: float,
+    detector: Any,
+    recognizer: Any,
+    labels: Any,
+    loaded_sig: Any,
+    publisher: mqtt_output.MqttPublisher,
+    active_publisher: Callable[[], Optional[mqtt_output.MqttPublisher]],
+    bounded_wait: Callable[[], float],
+) -> int:
+    controller = scan_session.ScanSessionController(camera_id=camera_id)
+
+    def _publish_scan_status(
+        status: str,
+        scan_id: str,
+        cam_id: str,
+        *,
+        person_id: Optional[str] = None,
+        wait_timeout: float = 0.0,
+    ) -> bool:
+        if person_id is not None:
+            _eprint(
+                f"[diag] scan_status={status} scan_id={scan_id} camera_id={cam_id} "
+                f"person_id={person_id}"
+            )
+        else:
+            _eprint(f"[diag] scan_status={status} scan_id={scan_id} camera_id={cam_id}")
+        pub = active_publisher()
+        if pub is None:
+            return False
+        return pub.publish_scan_status(
+            status,
+            scan_id,
+            cam_id,
+            person_id=person_id,
+            wait_timeout=wait_timeout,
+        )
+
+    try:
+        try:
+            subscribed = bool(publisher.subscribe_scan_requests(controller.handle_command_bytes))
+        except (ValueError, RuntimeError, OSError) as exc:
+            return _emit_error(
+                f"Failed to register private MQTT scan request subscription: {exc}",
+                threshold=threshold,
+                source=recognition.SOURCE_ESP32_CAMERA,
+                publisher=active_publisher(),
+                publish_wait=bounded_wait(),
+            )
+        if not subscribed:
+            return _emit_error(
+                f"Failed to subscribe to private MQTT scan request topic "
+                f"{mqtt_output.TRUSTED_SCAN_REQUEST_TOPIC}; refusing to start on-demand mode.",
+                threshold=threshold,
+                source=recognition.SOURCE_ESP32_CAMERA,
+                publisher=active_publisher(),
+                publish_wait=bounded_wait(),
+            )
+        try:
+            acknowledged = bool(
+                publisher.wait_for_scan_subscription(timeout=DEFAULT_SCAN_SUBSCRIBE_TIMEOUT)
+            )
+        except (ValueError, RuntimeError, OSError) as exc:
+            return _emit_error(
+                f"Failed waiting for private MQTT scan request subscription acknowledgement: {exc}",
+                threshold=threshold,
+                source=recognition.SOURCE_ESP32_CAMERA,
+                publisher=active_publisher(),
+                publish_wait=bounded_wait(),
+            )
+        if not acknowledged:
+            return _emit_error(
+                f"Broker did not acknowledge private MQTT scan request subscription on "
+                f"{mqtt_output.TRUSTED_SCAN_REQUEST_TOPIC}; refusing to start on-demand mode.",
+                threshold=threshold,
+                source=recognition.SOURCE_ESP32_CAMERA,
+                publisher=active_publisher(),
+                publish_wait=bounded_wait(),
+            )
+
+        _eprint(
+            f"[diag] ESP32 on-demand recognition ready (camera_id={camera_id}, "
+            f"request_topic={mqtt_output.TRUSTED_SCAN_REQUEST_TOPIC}, "
+            f"status_topic={mqtt_output.TRUSTED_SCAN_STATUS_TOPIC}). Press Ctrl+C to stop."
+        )
+
+        while True:
+            if training.model_signature(data_root) != loaded_sig:
+                controller.fail_closed()
+                return _emit_error(
+                    "Trained model was invalidated or modified on disk; "
+                    "stopping recognition until retrained/reloaded.",
+                    threshold=threshold,
+                    source=recognition.SOURCE_ESP32_CAMERA,
+                    publisher=active_publisher(),
+                    publish_wait=bounded_wait(),
+                )
+
+            publisher.maybe_heartbeat()
+
+            scan = controller.wait_for_scan(timeout=scan_session.DEFAULT_IDLE_POLL_SECONDS)
+            if controller.is_closed():
+                return 1 if controller.is_model_failed else 0
+            if scan is None:
+                continue
+
+            status = scan_session.execute_scan(
+                scan,
+                controller,
+                camera_factory=lambda: camera_source.Esp32CameraSource(esp32_camera_url),
+                detector=detector,
+                recognizer=recognizer,
+                labels=labels,
+                threshold=threshold,
+                capture_interval=capture_interval,
+                emit_event=lambda ev: _emit_event(ev, publisher=active_publisher()),
+                emit_error=lambda msg, seq: _emit_error(
+                    msg,
+                    threshold=threshold,
+                    source=recognition.SOURCE_ESP32_CAMERA,
+                    publisher=active_publisher(),
+                    camera_id=scan.camera_id,
+                    session_id=scan.session_id,
+                    frame_seq=seq,
+                    scan_id=scan.scan_id,
+                ),
+                publish_scan_status=_publish_scan_status,
+                check_model_valid=lambda: training.model_signature(data_root) == loaded_sig,
+                maybe_heartbeat=publisher.maybe_heartbeat,
+            )
+            if status == mqtt_output.SCAN_STATUS_MODEL_ERROR or controller.is_model_failed:
+                return 1
+    except KeyboardInterrupt:
+        controller.close()
+        _eprint("[diag] ESP32 on-demand recognition stopped by user.")
+        return 0
+    finally:
+        controller.close()
+
+
 def _cmd_recognize(args: argparse.Namespace) -> int:
     data_root = Path(args.data_root)
     esp32_camera_url = getattr(args, "esp32_camera", None)
     use_mqtt = bool(getattr(args, "mqtt", False))
     use_trusted_mqtt = bool(getattr(args, "trusted_mqtt", False))
+    on_demand = bool(getattr(args, "on_demand", False))
     if use_mqtt and use_trusted_mqtt:
         _eprint("Error: --mqtt and --trusted-mqtt are mutually exclusive.")
+        return 1
+    if on_demand and (esp32_camera_url is None or not use_trusted_mqtt):
+        _eprint("Error: --on-demand is only allowed with both --esp32-camera and --trusted-mqtt.")
         return 1
 
     if args.image is not None:
@@ -804,6 +957,23 @@ def _cmd_recognize(args: argparse.Namespace) -> int:
             return 0 if pub["result"] != recognition.STATUS_ERROR else 1
 
         if esp32_camera_url is not None:
+            if on_demand:
+                assert publisher is not None
+                return _run_esp32_on_demand(
+                    data_root=data_root,
+                    esp32_camera_url=esp32_camera_url,
+                    camera_id=camera_id,
+                    capture_interval=capture_interval,
+                    threshold=threshold,
+                    detector=detector,
+                    recognizer=recognizer,
+                    labels=labels,
+                    loaded_sig=loaded_sig,
+                    publisher=publisher,
+                    active_publisher=_active_publisher,
+                    bounded_wait=_bounded_wait,
+                )
+
             # ESP32-CAM OV3660 HTTP still-frame continuous recognition
             preview = not getattr(args, "no_preview", False)
             session_id = uuid.uuid4().hex
@@ -1197,6 +1367,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-preview",
         action="store_true",
         help="Disable live OpenCV preview window during webcam recognition (for scripts/headless)",
+    )
+    p_rec.add_argument(
+        "--on-demand",
+        action="store_true",
+        help=(
+            "Wait idle for private MQTT scan requests on smartlock/group23/private/face_scan/request "
+            "without OpenCV GUI (requires both --esp32-camera and --trusted-mqtt)"
+        ),
     )
 
     # mqtt-test

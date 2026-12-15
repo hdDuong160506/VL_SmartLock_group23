@@ -4,46 +4,48 @@
       <div>
         <p class="sl23-eyebrow">NHÓM 23 / VẬT LÝ CHO CNTT</p>
         <h1>Smart Lock <span>Local</span></h1>
-        <p>{{ isReal ? 'ESP32 thật · esp32_door_01 · Node-RED Dashboard 2.0' : 'ESP32 · Wokwi VS Code · Node-RED Dashboard 2.0' }}</p>
+        <p>ESP32 thật · esp32_door_01 · MQTT nội bộ v1 · Node-RED Dashboard 2.0</p>
       </div>
-      <span class="sl23-pill" :class="online ? 'sl23-green' : 'sl23-red'">{{ online ? (isReal ? '● ESP32 THẬT ONLINE' : '● ESP32 WOKWI ONLINE') : (isReal ? '● ESP32 THẬT OFFLINE / CHƯA XÁC NHẬN' : '● ESP32 WOKWI OFFLINE / CHƯA XÁC NHẬN') }}</span>
+      <span class="sl23-pill" :class="online ? 'sl23-green' : 'sl23-red'">{{ online ? '● ESP32 THẬT ONLINE' : (snapshot.brokerOnline ? '● CHỜ TELEMETRY MỚI (OFFLINE)' : '● ESP32 THẬT OFFLINE / CHƯA XÁC NHẬN') }}</span>
     </div>
 
     <div class="sl23-metrics">
       <div class="sl23-card">
         <span class="sl23-k">TRẠNG THÁI CỬA · REED</span>
-        <strong>{{ snapshot.door === 'CLOSED' ? 'ĐÃ ĐÓNG' : snapshot.door === 'OPEN' ? 'ĐANG MỞ' : 'CHƯA RÕ' }}</strong>
-        <small>{{ snapshot.door || 'UNKNOWN' }} · Cảm biến cửa</small>
+        <strong>{{ doorLabel }}</strong>
+        <small>{{ snapshot.door || 'UNKNOWN' }} · Cảm biến cửa vật lý (Reed)</small>
       </div>
       <div class="sl23-card">
-        <span class="sl23-k">SERVO · GÓC MỤC TIÊU</span>
-        <strong>{{ snapshot.servoTarget == null ? '—' : snapshot.servoTarget + '°' }}</strong>
-        <small>Chưa đo góc thực tế</small>
+        <span class="sl23-k">SERVO / CƠ CẤU · LỆNH GẦN NHẤT</span>
+        <strong>{{ actuatorLabel }}</strong>
+        <small>Mục tiêu servo đã lệnh · Không có cảm biến chốt vật lý</small>
       </div>
       <div class="sl23-card">
-        <span class="sl23-k">CHỐT KHÓA · PHẢN HỒI</span>
-        <strong>{{ snapshot.bolt || 'UNKNOWN' }}</strong>
-        <small>Reed không xác nhận vị trí chốt</small>
+        <span class="sl23-k">TRẠNG THÁI LỆNH · ACK ESP32</span>
+        <strong>{{ commandPhaseLabel }}</strong>
+        <small>{{ commandPhaseDetail }}</small>
       </div>
       <div class="sl23-card">
         <span class="sl23-k">HEARTBEAT / KẾT NỐI</span>
-        <strong>{{ online ? (isReal ? 'TELEMETRY LIVE' : 'ALIVE') : 'CHỜ TÍN HIỆU' }}</strong>
-        <small>Watchdog: 60 giây</small>
+        <strong>{{ online ? 'TELEMETRY LIVE' : (snapshot.brokerOnline ? 'CHỜ TELEMETRY' : 'OFFLINE') }}</strong>
+        <small>Watchdog: 35 giây · Phiên: {{ shortSession }}</small>
       </div>
     </div>
 
     <div class="sl23-bottom">
       <section class="sl23-panel">
-        <div class="sl23-section-head"><h2>Điều khiển khóa</h2><span>{{ isReal ? 'MQTT · esp32_door_01/command' : 'MQTT · request_id' }}</span></div>
+        <div class="sl23-section-head"><h2>Điều khiển khóa</h2><span>MQTT v1 · esp32_door_01/command</span></div>
         <div class="sl23-actions">
-          <button type="button" class="sl23-btn sl23-unlock" :disabled="!online || !!snapshot.pending || (isReal && snapshot.door !== 'CLOSED')" @click="command('UNLOCK')">🔓 MỞ KHÓA · UNLOCK</button>
-          <button type="button" class="sl23-btn sl23-lock" :disabled="!online || !!snapshot.pending || snapshot.door !== 'CLOSED'" @click="command('LOCK')">🔒 KHÓA CỬA · LOCK</button>
+          <button type="button" class="sl23-btn sl23-unlock" :disabled="!canManualControl" @click="command('UNLOCK')">🔓 MỞ KHÓA · UNLOCK</button>
+          <button type="button" class="sl23-btn sl23-lock" :disabled="!canManualControl" @click="command('LOCK')">🔒 KHÓA CỬA · LOCK</button>
         </div>
-        <p class="sl23-help">{{ isReal ? 'Cả LOCK và UNLOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Kết quả đối chiếu qua telemetry/event trong 8 giây.' : 'LOCK chỉ khả dụng khi Reed xác nhận cửa CLOSED. Mọi lệnh sẽ được ghép ACK trong 8 giây.' }}</p>
+        <p class="sl23-help">Cả LOCK và UNLOCK chỉ khả dụng khi ESP32 ONLINE với telemetry mới và Reed xác nhận cửa CLOSED. Kết quả được xác nhận qua ESP32 ACK khớp request_id trong 8 giây (không tự gửi lại).</p>
         <div class="sl23-result">
           <span>PHẢN HỒI GẦN NHẤT</span>
           <strong>{{ snapshot.lastResult || 'Chưa có lệnh' }}</strong>
-          <small v-if="snapshot.pending">Đang xử lý: {{ snapshot.pending.command }}{{ snapshot.pending.request_id ? ' / ' + snapshot.pending.request_id : ' · chờ telemetry/event' }}</small>
+          <small v-if="snapshot.pending">Đang chờ ESP32 ACK: {{ snapshot.pending.command }} [{{ snapshot.pending.source }}] / {{ snapshot.pending.request_id }}</small>
+          <small v-else-if="snapshot.lastAck">ACK ESP32: {{ snapshot.lastAck.status }} · {{ snapshot.lastAck.command }} [{{ snapshot.lastAck.source }}] · {{ snapshot.lastAck.reason }} · {{ snapshot.lastAck.roundtrip_ms }} ms</small>
+          <small v-else-if="snapshot.lastCommand">Trạng thái lệnh: {{ snapshot.lastCommand.phase || snapshot.lastCommand.status }} · {{ snapshot.lastCommand.command }} [{{ snapshot.lastCommand.source }}]</small>
           <small v-else>Không có yêu cầu đang chờ</small>
         </div>
       </section>
@@ -52,20 +54,103 @@
         <div class="sl23-logs" v-if="snapshot.logs && snapshot.logs.length">
           <div class="sl23-log" v-for="(e, idx) in snapshot.logs" :key="idx"><time>{{e.time}}</time><span>{{e.message}}</span></div>
         </div>
-        <div class="sl23-empty" v-else>{{ isReal ? 'Chưa có sự kiện. Hãy cấp nguồn ESP32 thật và đợi telemetry.' : 'Chưa có sự kiện. Hãy bật Wokwi và đợi heartbeat.' }}</div>
+        <div class="sl23-empty" v-else>Chưa có sự kiện. Hãy cấp nguồn ESP32 thật (esp32_door_01) và đợi telemetry nội bộ.</div>
       </section>
     </div>
-    <p class="sl23-footer">{{ isReal ? '⚠ Đang chọn chế độ ESP32 thật (esp32_door_01). MQTT broker công khai không bảo mật cho khóa cửa thật.' : '⚠ Chỉ dùng để thử nghiệm Wokwi/servo rời trên bàn. MQTT broker công khai không bảo mật cho khóa cửa thật.' }}</p>
+    <p class="sl23-footer">ESP32 thật (esp32_door_01) kết nối qua MQTT broker nội bộ (giao thức v1). Trạng thái cửa Reed và trạng thái mục tiêu servo đã lệnh được hiển thị tách biệt; hệ thống không có cảm biến vị trí chốt vật lý.</p>
   </div>
 </template>
 <script>
 export default {
   data() {
-    return {snapshot:{ deviceMode:'wokwi', online:false, door:'UNKNOWN', servoTarget:null, bolt:'UNKNOWN', pending:null, logs:[],lastResult:'Đang chờ dữ liệu' }};
+    return {
+      snapshot: {
+        protocolVersion: 1,
+        deviceId: 'esp32_door_01',
+        deviceMode: 'real',
+        online: false,
+        availability: 'UNKNOWN',
+        brokerOnline: false,
+        telemetryReady: false,
+        sessionId: null,
+        door: 'UNKNOWN',
+        actuatorTarget: 'UNKNOWN',
+        lockState: 'UNKNOWN',
+        servoMeasured: 'NOT_MEASURED',
+        bolt: 'UNKNOWN',
+        pending: null,
+        lastCommand: null,
+        lastAck: null,
+        logs: [],
+        lastResult: 'Chưa kết nối ESP32 (esp32_door_01)'
+      }
+    };
   },
   computed: {
-    online() { return this.snapshot?.online === true; },
-    isReal() { return this.snapshot?.deviceMode === 'real'; }
+    online() {
+      return this.snapshot?.online === true && this.snapshot?.telemetryReady !== false;
+    },
+    canManualControl() {
+      return this.online && !this.snapshot?.pending && this.snapshot?.door === 'CLOSED';
+    },
+    doorLabel() {
+      if (this.snapshot?.door === 'CLOSED') return 'ĐÃ ĐÓNG';
+      if (this.snapshot?.door === 'OPEN') return 'ĐANG MỞ';
+      return 'CHƯA RÕ';
+    },
+    actuatorLabel() {
+      const target = this.snapshot?.actuatorTarget || this.snapshot?.lockState || 'UNKNOWN';
+      if (target === 'LOCKED') return 'LOCKED (ĐÃ LỆNH)';
+      if (target === 'UNLOCKED') return 'UNLOCKED (ĐÃ LỆNH)';
+      return 'CHƯA RÕ';
+    },
+    shortSession() {
+      const sid = this.snapshot?.sessionId;
+      return typeof sid === 'string' && sid.length >= 8 ? sid.slice(0, 8) + '…' : '—';
+    },
+    commandPhaseLabel() {
+      if (!this.online) return 'OFFLINE';
+      if (this.snapshot?.pending) return 'ĐANG CHỜ ACK · ' + this.snapshot.pending.command;
+      const cmd = this.snapshot?.lastCommand;
+      const ack = this.snapshot?.lastAck;
+      if (cmd && cmd.phase === 'TIMEOUT') return 'TIMEOUT (8s)';
+      if (cmd && cmd.phase === 'OFFLINE') return 'OFFLINE / ĐỔI PHIÊN';
+      if (cmd && cmd.phase === 'GATE_REJECTED') return 'TỪ CHỐI (GATE)';
+      if (ack && ack.status === 'EXECUTED') return 'ACK EXECUTED · ' + ack.command;
+      if (ack && ack.status === 'REJECTED') return 'ACK REJECTED · ' + ack.command;
+      return 'CHƯA CÓ LỆNH';
+    },
+    commandPhaseDetail() {
+      if (!this.online) {
+        return this.snapshot?.brokerOnline
+          ? 'Broker online nhưng chưa có telemetry hợp lệ'
+          : 'Mất kết nối hoặc quá 35 giây không có telemetry';
+      }
+      if (this.snapshot?.pending) {
+        return 'Nguồn: ' + this.snapshot.pending.source + ' · Chờ ESP32 ACK trong 8 giây';
+      }
+      const cmd = this.snapshot?.lastCommand;
+      const ack = this.snapshot?.lastAck;
+      if (cmd && cmd.phase === 'TIMEOUT') {
+        return cmd.command + ' [' + cmd.source + '] quá 8 giây không có ACK';
+      }
+      if (cmd && cmd.phase === 'OFFLINE') {
+        return cmd.command + ' [' + cmd.source + '] bị hủy do mất kết nối';
+      }
+      if (cmd && cmd.phase === 'GATE_REJECTED') {
+        return (cmd.reason || 'rejected') + ' · ' + cmd.command + ' [' + cmd.source + ']';
+      }
+      if (ack && (ack.status === 'EXECUTED' || ack.status === 'REJECTED')) {
+        return (
+          'Nguồn: ' +
+          ack.source +
+          ' · ' +
+          ack.reason +
+          (typeof ack.roundtrip_ms === 'number' ? ' · ' + ack.roundtrip_ms + ' ms' : '')
+        );
+      }
+      return 'Chỉ xác nhận thực thi từ ESP32 ACK khớp request_id';
+    }
   },
   watch: {
     msg: {
@@ -73,17 +158,16 @@ export default {
         if (value && value.payload && value.payload.kind === 'snapshot' && value.payload.state) {
           this.snapshot = value.payload.state;
         }
-      }, immediate:true
+      },
+      immediate: true
     }
   },
   methods: {
     command(cmd) {
-      if (!this.online || this.snapshot.pending) return;
-      if (this.isReal && this.snapshot.door !== 'CLOSED') return;
-      if (!this.isReal && cmd === 'LOCK' && this.snapshot.door !== 'CLOSED') return;
-      const target = this.isReal ? 'ESP32 thật (esp32_door_01)' : 'ESP32 mô phỏng (Wokwi)';
-      if (window.confirm('Gửi lệnh ' + cmd + ' tới ' + target + '?')) {
-        this.send({payload:{action:'command',command:cmd}});
+      if (cmd !== 'LOCK' && cmd !== 'UNLOCK') return;
+      if (!this.canManualControl) return;
+      if (window.confirm('Gửi lệnh ' + cmd + ' tới ESP32 thật (esp32_door_01)?')) {
+        this.send({ payload: { action: 'command', command: cmd } });
       }
     }
   }

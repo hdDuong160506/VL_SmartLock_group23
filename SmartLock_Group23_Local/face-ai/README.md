@@ -1,230 +1,199 @@
-# W12 · Nhận diện khuôn mặt SmartLock nhóm 23
+# W12 · Nhận diện khuôn mặt cục bộ SmartLock Nhóm 23 (OV3660 · Private MQTT · On-Demand)
 
-W12 đọc webcam laptop hoặc tập tin ảnh, dùng Haar Cascade để phát hiện khuôn mặt và dùng OpenCV LBPH để so khớp với bộ ảnh đã đăng ký. CLI in JSON. Khi bật MQTT, Node-RED Dashboard 2.0 hiển thị sự kiện trên trang điều khiển SmartLock hiện có. Mọi sự kiện W12 có `door_action: "NONE"`.
+`face-ai` (W12) thực hiện phát hiện khuôn mặt bằng OpenCV Haar Cascade và so khớp cục bộ bằng OpenCV LBPH, làm việc trực tiếp với ảnh tĩnh HTTP `/capture` của **ESP32-CAM OV3660** (hoặc ảnh/webcam cục bộ để kiểm thử). Trong hệ thống Smart Lock chính thức (**real-only**, không Wokwi, không broker công khai), W12 chạy ở chế độ headless theo yêu cầu (`--on-demand --trusted-mqtt --no-preview`), kết nối vào **broker Mosquitto nội bộ có xác thực và ACL** cùng luồng Node-RED hợp nhất [node-red/SmartLock_Group23.json](../node-red/SmartLock_Group23.json).
+
+Mọi sự kiện `face_event` do W12 phát ra luôn mang `door_action: "NONE"`. W12 **không bao giờ** gửi trực tiếp lệnh khóa tới ESP32; mọi quyết định mở khóa (chỉ khi quản trị viên chủ động bật opt-in) đều đi qua phiên quét 12 giây và chốt lệnh duy nhất trong Node-RED, sau đó chờ xác nhận **ESP32 ACK (`EXECUTED`/`REJECTED`)** trong 8 giây.
+
+---
 
 ## 1. Cài đặt trên Windows
 
-Chạy PowerShell từ thư mục gốc workspace, nơi có `firmware`, `node-red` và `face-ai`. Nếu VS Code mở terminal trong `firmware`, chạy `Set-Location ..` trước.
+Chạy PowerShell từ thư mục gốc của dự án `SmartLock_Group23_Local` (thư mục chứa `firmware`, `node-red`, `face-ai`, `config`, `tests`):
 
 ```powershell
 python -m venv .\face-ai\.venv
 $W12Python = ".\face-ai\.venv\Scripts\python.exe"
+& $W12Python -m pip install --upgrade pip
 & $W12Python -m pip install -r .\face-ai\requirements.txt
 & $W12Python -B .\face-ai\src\main.py --help
 ```
 
-W12 dùng `opencv-contrib-python` để có module `cv2.face`. Dùng virtual environment riêng cho W12 vì các gói OpenCV Python đều dùng chung namespace `cv2`.
+- `face-ai` dùng `opencv-contrib-python` để có `cv2.face` (LBPH) và `paho-mqtt>=2.1,<3`.
+- Luôn dùng môi trường ảo riêng `face-ai/.venv` để tránh xung đột namespace `cv2`.
+- Dữ liệu cục bộ nằm trong `face-ai/dataset/` (ảnh khuôn mặt đã cắt + danh bạ cục bộ) và `face-ai/models/` (mô hình LBPH + ánh xạ nhãn). Cả hai thư mục và `.venv/` đều nằm trong [face-ai/.gitignore](.gitignore) — **tuyệt đối không commit dữ liệu sinh trắc học hoặc tên thật người tham gia lên Git**.
 
-## 2. Đăng ký và huấn luyện
+---
 
-Chỉ thêm ảnh khi người tham gia đồng ý cho lưu và xử lý khuôn mặt cục bộ. Dùng mã như `user01`; tên hiển thị và ảnh đã cắt được lưu trên máy. Mỗi người cần ít nhất 3 ảnh hợp lệ, mỗi ảnh chứa đúng một khuôn mặt. Lấy ảnh với góc nhẹ và ánh sáng khác nhau, giữ lại ảnh riêng để kiểm tra nhận diện.
+## 2. Đăng ký (Enroll), huấn luyện (Train) hoặc chuyển mô hình riêng sang server
 
-Thay các đường dẫn ví dụ bằng ảnh đã có, hoặc dùng lệnh webcam ở khối kế tiếp.
-
-```powershell
-& $W12Python -B .\face-ai\src\main.py enroll user01 --name "Người tham gia 01" --consent --image ".\anh1.jpg" --image ".\anh2.jpg" --image ".\anh3.jpg"
-```
-
-```powershell
-& $W12Python -B .\face-ai\src\main.py enroll user01 --name "Người tham gia 01" --consent --webcam 0 --samples 10
-```
-
-Lệnh webcam mở cửa sổ **W12 Webcam Enrollment**. Đặt một người trong khung, nhìn dòng trạng thái nhận diện rồi bấm **Space** hoặc **Enter** trong cửa sổ để bắt đầu. Giữ mặt trong khung và đổi nhẹ góc mặt khi bộ đếm **Captured** tăng. Bấm **Esc**, **Q** hoặc đóng cửa sổ để hủy lượt hiện tại. Khi đã thu đủ mẫu, cửa sổ tự đóng và CLI báo số ảnh đã lưu.
-
-`0` là chỉ số webcam mặc định trên nhiều máy. Thử `1` nếu máy có nhiều camera. Mặc định bạn có 30 giây để canh mặt và thêm 30 giây để thu mẫu. Có thể tăng cả hai khoảng bằng `--max-wait 60`. Dùng `--no-preview` khi chạy tự động từ script.
+### 2.1. Đăng ký và huấn luyện trực tiếp từ ESP32-CAM OV3660 cục bộ
+Chỉ thu thập mẫu khi người tham gia đồng ý rõ ràng (`--consent`). Dùng mã giả danh dạng ASCII như `user01`. Nguồn `--esp32-camera` chỉ chấp nhận URL `http://<PRIVATE_IPV4>/capture` trong mạng LAN RFC1918 hoặc loopback (từ chối redirect và máy chủ công khai).
 
 ```powershell
+$W12Python = ".\face-ai\.venv\Scripts\python.exe"
+
+# Đăng ký trực tiếp từ OV3660 (khuyến nghị 10–15 mẫu với góc mặt và ánh sáng nhẹ khác nhau)
+& $W12Python -B .\face-ai\src\main.py enroll user01 `
+  --name "Người tham gia 01" `
+  --consent `
+  --esp32-camera http://<CAMERA_LAN_IP>/capture `
+  --samples 15
+
+# Kiểm tra danh sách đã đăng ký và huấn luyện mô hình LBPH cục bộ
 & $W12Python -B .\face-ai\src\main.py list
 & $W12Python -B .\face-ai\src\main.py train
-& $W12Python -B .\face-ai\src\main.py recognize --image ".\anh-kiem-tra.jpg" --threshold 65
 ```
 
-Ảnh đã cắt và danh sách người tham gia nằm trong `face-ai/dataset/`. Mô hình và ánh xạ nhãn nằm trong `face-ai/models/`. Git bỏ qua hai thư mục này và môi trường `.venv/`. Có thể truyền `--data-root "D:\DuLieu\SmartLockW12"` cho từng lệnh để dùng thư mục riêng, với cùng đường dẫn cho cả đăng ký, huấn luyện và nhận diện.
+Khi cần đăng ký bằng tập tin ảnh hoặc webcam laptop để chẩn đoán cục bộ:
+```powershell
+& $W12Python -B .\face-ai\src\main.py enroll user01 --name "Người tham gia 01" --consent --image .\anh1.jpg --image .\anh2.jpg --image .\anh3.jpg
+& $W12Python -B .\face-ai\src\main.py enroll user01 --name "Người tham gia 01" --consent --webcam 0 --samples 10
+```
+Khi chạy `--webcam`, cửa sổ **W12 Webcam Enrollment** mở ra để canh 1 khuôn mặt; bấm **Space/Enter** để thu mẫu, **Esc/Q** để hủy (thêm `--no-preview` nếu chạy không giao diện).
 
-`distance` là khoảng cách LBPH. Số nhỏ hơn thường khớp tốt hơn. Với một mặt, kết quả là `RECOGNIZED` khi khoảng cách nằm trong ngưỡng và ánh xạ được tới người đã đăng ký, hoặc `UNKNOWN` nếu vượt ngưỡng. `65` là điểm bắt đầu. Đo trên ảnh kiểm tra của người đã đăng ký và người ngoài bộ huấn luyện, rồi chọn ngưỡng theo sai dương và sai âm quan sát được.
+### 2.2. Triển khai W12 trên máy chủ riêng (chuyển mô hình/nhãn riêng tư)
+Nếu chạy W12 trên một máy chủ Linux/Windows tách biệt với máy tính đã đăng ký:
+- Đăng ký và huấn luyện trực tiếp từ OV3660 trên máy cục bộ có màn hình, sau đó chuyển thủ công qua kênh riêng tư (ví dụ USB/SCP nội bộ, **không qua Git**) thư mục `models/` (mô hình LBPH + tệp nhãn) — hoặc cả thư mục dữ liệu chỉ định bằng `--data-root <DUONG_DAN_RIENG>` — sang máy chủ chạy W12.
+- Truyền cùng `--data-root <DUONG_DAN_RIENG>` cho cả lệnh `enroll`, `train` và `recognize`.
 
-Khi một người rút lại đồng ý, xóa mã của họ rồi huấn luyện lại với những người còn đăng ký. Lệnh xóa cũng vô hiệu hóa mô hình cũ.
+### 2.3. Rút lại đồng ý & hiệu chỉnh ngưỡng
+- `distance` là khoảng cách LBPH (**số càng nhỏ càng khớp**). Kết quả là `RECOGNIZED` khi có đúng 1 khuôn mặt và `distance <= threshold` (mặc định `65`, cần hiệu chỉnh thực tế trên ảnh người đã đăng ký và người ngoài bộ huấn luyện).
+- Khi một người rút lại đồng ý, xóa dữ liệu của họ và huấn luyện lại (lệnh `delete` tự vô hiệu hóa mô hình cũ):
+  ```powershell
+  & $W12Python -B .\face-ai\src\main.py delete user01 --yes
+  & $W12Python -B .\face-ai\src\main.py train
+  ```
+
+---
+
+## 3. Kiểm tra CLI cục bộ (Preview / Chẩn đoán) so với chạy Server Headless
+
+### 3.1. Chẩn đoán cục bộ (không nối MQTT mở khóa)
+Dùng để kiểm tra chất lượng khung hình OV3660, ánh sáng, khoảng cách LBPH trước khi đưa vào vận hành:
 
 ```powershell
-& $W12Python -B .\face-ai\src\main.py delete user01 --yes
-& $W12Python -B .\face-ai\src\main.py train
+# Kiểm tra liên tục bằng OV3660 /capture, chỉ in JSON ra stdout (không gửi MQTT)
+& $W12Python -B .\face-ai\src\main.py recognize `
+  --esp32-camera http://<CAMERA_LAN_IP>/capture `
+  --camera-id ov3660 `
+  --capture-interval 0.8 `
+  --threshold 65
+
+# Kiểm tra một ảnh tĩnh hoặc webcam có cửa sổ preview cục bộ
+& $W12Python -B .\face-ai\src\main.py recognize --image .\anh-kiem-tra.jpg --threshold 65
+& $W12Python -B .\face-ai\src\main.py recognize --webcam 0 --threshold 65
 ```
+Bấm **Esc**, **Q**, đóng cửa sổ preview hoặc **Ctrl+C** để dừng.
 
-## 3. MQTT và Dashboard 2.0
-
-1. Khởi động Node-RED có palette `@flowfuse/node-red-dashboard`. Nếu chưa có Dashboard SmartLock chính, import `node-red/SmartLock_Dashboard2_Local.json` trước.
-2. Import thêm [SmartLock_Face_W12.json](../node-red/SmartLock_Face_W12.json) đúng một lần. Tab W12 dùng broker MQTT và nhóm “Smart Lock Local UI” của Dashboard chính. Nếu bản Node-RED của bạn đã đổi ID các cấu hình, mở hai node MQTT và Dashboard tương ứng để chọn lại broker và nhóm đang dùng.
-3. Bấm **Deploy**, sau đó mở Dashboard bằng **Open Dashboard**. Với flow nguyên bản, trang là `http://127.0.0.1:1880/smartlock-local/panel`. Dùng địa chỉ mà Node-RED hiện tại cung cấp nếu bạn đã đổi đường dẫn hoặc port.
-4. Với broker mặc định của dự án, chạy hai lệnh bên dưới. Lệnh đầu in JSON tại máy. Lệnh thứ hai gửi mẫu `NO_FACE`. Trên Dashboard, xem mục W12 và dòng mới trong lịch sử sự kiện.
+### 3.2. Chế độ vận hành trên server (`--on-demand --trusted-mqtt --no-preview`)
+Đây là chế độ **chính thức** kết nối với luồng Node-RED hợp nhất [node-red/SmartLock_Group23.json](../node-red/SmartLock_Group23.json):
 
 ```powershell
-& $W12Python -B .\face-ai\src\main.py mqtt-test --dry-run
-& $W12Python -B .\face-ai\src\main.py mqtt-test --broker test.mosquitto.org --port 1883
+$W12Python = ".\face-ai\.venv\Scripts\python.exe"
+$env:SMARTLOCK_FACE_MQTT_USER = "face_ai_ov3660"
+$env:SMARTLOCK_FACE_MQTT_PASSWORD = "<MAT_KHAU_RIENG_FACE_AI>"
+Remove-Item Env:SMARTLOCK_FACE_MQTT_CA_FILE -ErrorAction SilentlyContinue
+
+# Broker chạy cùng máy (127.0.0.1) hoặc thay bằng <PRIVATE_LAN_IP> của máy chủ Mosquitto
+& $W12Python -B .\face-ai\src\main.py recognize `
+  --esp32-camera http://<CAMERA_LAN_IP>/capture `
+  --camera-id ov3660 `
+  --threshold 65 `
+  --trusted-mqtt `
+  --on-demand `
+  --no-preview `
+  --broker 127.0.0.1 `
+  --port 1883
 ```
 
-Khi MQTT đã thông, chạy nhận diện một ảnh hoặc mở webcam liên tục.
-
+Tùy chọn TLS có xác thực chứng chỉ CA khi kết nối Mosquitto cổng `8883` trên máy chủ riêng:
 ```powershell
-& $W12Python -B .\face-ai\src\main.py recognize --image ".\anh-kiem-tra.jpg" --threshold 65 --mqtt --broker test.mosquitto.org --port 1883
-& $W12Python -B .\face-ai\src\main.py recognize --webcam 0 --threshold 65 --mqtt --broker test.mosquitto.org --port 1883
+$env:SMARTLOCK_FACE_MQTT_CA_FILE = ".\certs\ca.crt"
+& $W12Python -B .\face-ai\src\main.py recognize `
+  --esp32-camera http://<CAMERA_LAN_IP>/capture `
+  --camera-id ov3660 `
+  --threshold 65 `
+  --trusted-mqtt `
+  --on-demand `
+  --no-preview `
+  --broker <PRIVATE_LAN_IP> `
+  --port 8883
 ```
 
-`recognize --webcam 0` mở cửa sổ **W12 Webcam Recognition** và hiển thị kết quả, mã người khi nhận ra và khoảng cách LBPH so với ngưỡng. Bấm **Esc**, **Q** hoặc nút **X** trên cửa sổ để dừng. Có thể dùng **Ctrl+C** trong PowerShell. Khi chạy từ script, thêm `--no-preview` để lấy JSON trong terminal. Với `recognize --image`, CLI xử lý một ảnh và in JSON.
+---
 
-Để gửi kết quả tới Dashboard, dùng `--mqtt`. Topic của cả hai chế độ là `smartlock/group23/duong2026/demo/face_event`. Khi chạy webcam với MQTT, W12 gửi heartbeat `face_status` mặc định mỗi 5 giây và gộp các kết quả trùng trong khoảng cấu hình được bằng `--dedup-seconds`. Nếu không nhận sự kiện hoặc heartbeat hợp lệ trong khoảng 15 giây, Dashboard chuyển AI sang offline. Lệnh kiểm thử MQTT và nhận diện một ảnh chỉ chạy một lần, nên xem kết quả trong lịch sử kể cả khi trạng thái trở về offline. Nếu thử broker khác, chỉnh cả broker của flow Node-RED và cặp `--broker` / `--port` của CLI.
+## 4. Hợp đồng bảo mật, không chạy nền (No Open Lobby) và luồng Node-RED
 
-MQTT chỉ mang kết quả, mã người, khoảng cách LBPH, ngưỡng, số mặt, thời gian UTC và trạng thái tương ứng; ảnh, mẫu huấn luyện, mô hình LBPH và tên thật lưu ở máy. Dùng mã giả danh khi demo qua broker công khai.
+### 4.1. Nguyên tắc Fail-Closed của `--trusted-mqtt --on-demand`
+1. **Không chạy nền / không open lobby:** Ở chế độ `--on-demand`, W12 đứng chờ nhàn rỗi và chỉ subscribe `smartlock/group23/private/face_scan/request`. Tiến trình **không poll `/capture`** cho tới khi người dùng bấm nút **Nhận diện gương mặt** trên trang `/dashboard/camera`.
+2. **Chỉ chấp nhận broker riêng:** `--trusted-mqtt` chỉ nhận IPv4 LAN RFC1918 (`10/8`, `172.16/12`, `192.168/16`) hoặc loopback (`127.0.0.1`); từ chối tên miền, IP công khai và không bao giờ fallback về broker công khai.
+3. **Bắt buộc xác thực & ACL tối thiểu:** Đọc `SMARTLOCK_FACE_MQTT_USER` và `SMARTLOCK_FACE_MQTT_PASSWORD` từ biến môi trường (thiếu hoặc rỗng sẽ dừng lỗi ngay). Tài khoản `face_ai_ov3660` chỉ có quyền đọc `face_scan/request` và ghi `face_scan/status` + `face_event` theo [config/mqtt.acl.example](../config/mqtt.acl.example).
+4. **Kiểm tra toàn vẹn mô hình:** Nếu mô hình LBPH trên đĩa bị xóa hoặc chỉnh sửa trong lúc chạy, tiến trình phát `MODEL_ERROR` và dừng an toàn.
+5. **Chỉ phát dữ liệu đã làm sạch:** Mọi thông điệp `face_event` đều qua `public_event`, luôn có `door_action: "NONE"`, kèm `camera_id`, `session_id` (UUID4), `frame_seq` tăng chặt và `scan_id` (24–32 hex) khớp phiên đang hoạt động; không bao giờ gửi ảnh hay tên thật qua MQTT.
 
 ```json
 {
   "type": "face_event",
-  "source": "webcam",
+  "timestamp": "2026-12-15T07:00:00Z",
+  "source": "esp32_camera",
   "result": "RECOGNIZED",
   "person_id": "user01",
   "distance": 42.5,
   "threshold": 65.0,
   "face_count": 1,
-  "timestamp": "2026-12-09T04:00:00Z",
-  "door_action": "NONE"
+  "door_action": "NONE",
+  "camera_id": "ov3660",
+  "session_id": "550e8400e29b41d4a716446655440000",
+  "frame_seq": 3,
+  "scan_id": "0123456789abcdef0123456789abcdef"
 }
 ```
 
-Kết quả hỗ trợ `RECOGNIZED`, `UNKNOWN`, `NO_FACE`, `MULTIPLE_FACES` và `ERROR`. Với lỗi nguồn ảnh hoặc thiếu mô hình, xem chi tiết ở stderr của CLI. Với MQTT mất kết nối, xem trạng thái broker trên Dashboard và stderr. MQTT chưa sẵn sàng vẫn có thể kiểm tra nhận diện tại terminal.
+### 4.2. Liên kết với luồng Node-RED hợp nhất (`node-red/SmartLock_Group23.json`)
+- **Trang Camera (`/dashboard/camera`):** Hiển thị luồng MJPEG trực tiếp (`:81/stream`) có tự chuyển dự phòng `/capture`, nút **Nhận diện gương mặt**, nút **Hủy** và thanh trạng thái tiếng Việt. Mỗi phiên quét tồn tại tối đa **12 giây**, gắn riêng theo `_client.socketId` của trình duyệt yêu cầu (client khác không thể hủy phiên đang chạy).
+- **Tab giám sát Face AI Monitor (chỉ đọc):** Hiển thị trạng thái kết nối, kết quả gần nhất (`RECOGNIZED`, `UNKNOWN`, `NO_FACE`, `MULTIPLE_FACES`, `ERROR`) và lịch sử 30 sự kiện từ `smartlock/group23/private/face_event` (watchdog 15 giây, không có ngõ ra tới lệnh khóa).
+- **Chính sách mở khóa opt-in (`sl23_face_unlock_policy_20261213` → `sl23_local_command_20261205`):**
+  - Mặc định tắt hoàn toàn: `SMARTLOCK_FACE_AUTO_UNLOCK=false`, `SMARTLOCK_FACE_REQUIRE_SCAN=true`, `SMARTLOCK_FACE_ALLOWED_IDS=""` (xem [config/smartlock.env.example](../config/smartlock.env.example)).
+  - Khi quản trị viên chủ động bật `SMARTLOCK_FACE_AUTO_UNLOCK=true` và khai báo `SMARTLOCK_FACE_ALLOWED_IDS`, hệ thống yêu cầu: khớp phiên quét 12 giây còn hạn, khớp `camera_id`, `frame_seq` tăng liên tiếp, đủ **3 khung hình `RECOGNIZED` liên tiếp** đạt ngưỡng, hết cooldown 8 giây và tối đa 1 lần đề xuất mở khóa cho mỗi `scan_id`.
+  - Đề xuất `UNLOCK` (`smartlockOrigin: "face"`) phải qua chốt lệnh duy nhất `sl23_local_command_20261205`: kiểm tra ESP32 thật (`esp32_door_01`) đang `ONLINE` với telemetry mới (< 35 giây), không có lệnh `pending`, hết cooldown 750 ms và công tắc từ Reed đang `CLOSED`.
+  - **Xác nhận mở khóa bằng ESP32 ACK:** Giao diện Camera chỉ báo mở khóa thành công (`UNLOCK_CONFIRMED`) sau khi nhận đúng gói `smartlock/hoc_duong/esp32_door_01/ack` có `status: "EXECUTED"` khớp `request_id` và `session_id` trong cửa sổ **8 giây** — không coi `RECOGNIZED` hay `telemetry` là đã mở khóa.
+- **Lưu ý kết nối đồng thời OV3660:** Máy chủ HTTP trên ESP32-CAM OV3660 có giới hạn tài nguyên Wi-Fi; nếu mạng yếu hoặc chuyển động nhanh gây trễ ở QVGA, dùng hotspot/router Wi-Fi 2,4 GHz ổn định hoặc tạm bấm **Dừng** trên khung xem trước MJPEG trong lúc hiệu chỉnh ngưỡng `/capture`.
 
-## 4. Kiểm thử
+> **Cảnh báo:** Cờ kế thừa `--mqtt` (không xác thực) chỉ giữ lại cho kiểm thử đơn vị/chẩn đoán cục bộ với `mqtt-test --dry-run` và **không được dùng cho triển khai vận hành, Wokwi hay broker công khai**.
+
+---
+
+## 5. Kiểm thử độc lập và bằng chứng xác minh
+
+Chạy tất cả lệnh từ thư mục gốc `SmartLock_Group23_Local`:
 
 ```powershell
-& $W12Python -B -m unittest discover -s .\face-ai\tests -p "test_face_ai*.py" -v
+# Kiểm thử Python W12 (enrollment, consent, LBPH, camera source, trusted-mqtt, on-demand)
+.\face-ai\.venv\Scripts\python.exe -B -m unittest discover -s .\face-ai\tests -p "test_face_ai*.py" -v
+
+# Kiểm thử cục bộ dry-run không cần mạng
+.\face-ai\.venv\Scripts\python.exe -B .\face-ai\src\main.py mqtt-test --dry-run
+
+# Kiểm thử hợp đồng Node-RED, Dashboard, Camera MJPEG và Mosquitto ACL
 node .\face-ai\tests\test_node_red.js
+node .\tests\check_flow.js
 node .\tests\check_dashboard.js
+node .\tests\check_camera.js
+node .\tests\check_mqtt_acl.js
 ```
 
-Luồng kiểm tra với laptop có webcam và người tham gia đã đồng ý: đăng ký bằng webcam, huấn luyện, thử người đã đăng ký, thử người ngoài bộ huấn luyện với ngưỡng đã hiệu chỉnh, đi ra khỏi khung hình, đưa hai người vào khung hình, dừng camera hoặc ngắt broker trong phiên thử nghiệm. Đối chiếu JSON trên CLI và lịch sử trên Dashboard. Ngưỡng và độ chính xác cần đo bằng ảnh thật đã có consent.
+### Tóm tắt bằng chứng xác minh hiện tại
+- **Unit & contract tests (`unittest`, `test_node_red.js`, `check_flow.js`, `check_dashboard.js`, `check_camera.js`, `check_mqtt_acl.js`, `check_browser.js`):** **PASS** trên flow hợp nhất chính thức và Mosquitto cục bộ có ACL.
+- **Phần cứng ESP32-CAM OV3660 trên LAN riêng:** `/capture` trả 3 ảnh JPEG hợp lệ song song khi `/stream` MJPEG phát 40 khung. Thử tải đồng thời riêng: MJPEG đọc 36 chunk, W12/OpenCV đánh giá 3 khung camera với mô hình OV3660 đã huấn luyện cùng 1 ảnh chụp sự kiện thật `2710 byte` JPEG (3 khung W12 đều trả `NO_FACE`, không lưu ảnh, không phát lệnh MQTT). Trước đó người dùng đã xác minh nhận diện `user01` thành công trên web với 15 mẫu OV3660.
+- **Giới hạn chưa kiểm thử phần cứng:** Chưa gắn mạch ESP32 khóa chính (`esp32_door_01`) trong đợt tích hợp này nên chưa thử mở khóa servo vật lý từ Face AI. Việc bật `SMARTLOCK_FACE_AUTO_UNLOCK=true` trên mạch thật chỉ thực hiện sau khi hoàn tất bench test có giám sát theo [README.md](../README.md#7-checklist-demo-theo-từng-giai-đoạn-phased-demo-checklist).
 
-### Kết quả kiểm thử trên Windows
+---
 
-| Hạng mục | Kết quả |
-| --- | --- |
-| Đăng ký ảnh, từ chối khi thiếu đồng ý, huấn luyện LBPH, xóa và vô hiệu hóa mô hình | PASS |
-| CLI với ảnh tổng hợp · `RECOGNIZED`, `UNKNOWN`, `NO_FACE`, `MULTIPLE_FACES`, thiếu ảnh trả `ERROR` | PASS |
-| MQTT qua broker cục bộ · thông điệp đúng 9 trường, `door_action: "NONE"` | PASS |
-| Dashboard 2.0 trên Chromium · hiển thị mã nhận diện và lịch sử, nhận sự kiện lỗi | PASS |
-| Mô phỏng lỗi đọc webcam, chỉ số webcam không hợp lệ, broker không khả dụng và ngắt broker cục bộ khi đang kết nối | PASS |
-| Bộ kiểm tra flow SmartLock hiện tại · heartbeat, Reed, lệnh, ACK, timeout | PASS |
-| Mở/ngắt webcam thật, đo độ chính xác với người thật, thử nhận diện W12 từ ESP32-CAM | BLOCKED · chưa chạy trên phần cứng |
+## 6. Tài liệu liên quan & nguồn tham khảo
 
-Bài thử end-to-end dùng Node-RED và broker trên localhost cùng ảnh tổng hợp, với mô hình đã huấn luyện từ bộ ảnh đó. Broker công khai chưa được dùng trong kiểm thử.
-
-## 5. Nguồn tham khảo và phần triển khai
-
-| Nguồn | Kiểm tra quyền sử dụng và phạm vi áp dụng |
-| --- | --- |
-| [Hotsunlok ESP32-smart-door-system](https://github.com/Hotsunlok/ESP32-smart-door-system) · [Ví dụ Python](https://github.com/Hotsunlok/ESP32-smart-door-system/blob/main/Full_Python_Face_Recognition_Code.md) | Chưa thấy giấy phép công khai trong repo. W12 áp dụng ý tưởng Webcam → Haar Cascade → LBPH và gọi API OpenCV từ mã tích hợp viết riêng. |
-| [modular-home-security](https://github.com/SimpleMindedMoron/modular-home-security) | README nêu MIT nhưng chưa xác minh được tệp giấy phép công khai. Tham khảo cách tách nguồn MJPEG, tiến trình Python và thông điệp MQTT. |
-| [Espressif CameraWebServer](https://github.com/espressif/arduino-esp32/tree/master/libraries/ESP32/examples/Camera/CameraWebServer) · [Giấy phép repo LGPL-2.1](https://github.com/espressif/arduino-esp32/blob/master/LICENSE.md) | Tham khảo giao diện HTTP/MJPEG cho giai đoạn ESP32-CAM. W12 trên laptop chưa tích hợp mã của ví dụ. |
-| [OpenCV LBPH](https://docs.opencv.org/4.x/df/d25/classcv_1_1face_1_1LBPHFaceRecognizer.html) · [Paho MQTT](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html) | Dùng OpenCV để phát hiện và so khớp khuôn mặt, dùng Paho để kết nối và gửi sự kiện. |
-
-Phần triển khai của W12 gồm giao diện nguồn ảnh, các lệnh đăng ký/huấn luyện/nhận diện, kiểm tra dữ liệu, hợp đồng JSON, phát MQTT và flow hiển thị. Haar và LBPH là thuật toán của OpenCV.
-
-## 6. Tích hợp ESP32-CAM (OV3660) và mở khóa opt-in qua broker LAN riêng
-
-### 6.1. Nguồn ảnh OV3660, đăng ký có đồng ý và huấn luyện mô hình
-
-Mở `CameraWebServer/CameraWebServer.ino` trong Arduino IDE và chọn **AI Thinker ESP32-CAM**. Sao chép `CameraWebServer/wifi_secrets.example.h` thành `CameraWebServer/wifi_secrets.h`, điền Wi-Fi rồi nạp sketch. Git bỏ qua `wifi_secrets.h`. Lấy IP hiện tại từ Serial Monitor để dùng `http://<IP>/capture` trong W12 và `http://<IP>:81/stream` trong Dashboard.
-
-
-`face-ai` hỗ trợ đọc khung hình tĩnh HTTP `/capture` từ ESP32-CAM OV3660 (chỉ chấp nhận IPv4 LAN riêng RFC1918 hoặc loopback, không chấp nhận redirect/host công khai).
-
-Chạy PowerShell từ thư mục gốc workspace với `$W12Python = ".\face-ai\.venv\Scripts\python.exe"` (thay `192.168.1.50` bằng IP LAN thực tế của ESP32-CAM):
-
-```powershell
-# Đăng ký người tham gia có đồng ý từ OV3660 (/capture)
-& $W12Python -B .\face-ai\src\main.py enroll user01 --name "Người tham gia 01" --consent --esp32-camera http://192.168.1.50/capture --samples 10
-
-# Kiểm tra danh sách và huấn luyện lại mô hình LBPH cục bộ
-& $W12Python -B .\face-ai\src\main.py list
-& $W12Python -B .\face-ai\src\main.py train
-
-# Nhận diện cục bộ từ OV3660 (chỉ in JSON ra stdout, chưa nối MQTT)
-& $W12Python -B .\face-ai\src\main.py recognize --esp32-camera http://192.168.1.50/capture --camera-id ov3660 --capture-interval 0.8 --threshold 65
-```
-
-- **Lưu ý về tab xem trước camera và relay:** Giữ tab Camera preview và relay hiện có độc lập cho các bài test hiện tại. Vì máy chủ HTTP trên ESP32-CAM OV3660 giới hạn số kết nối đồng thời, hãy đóng tab/luồng xem trước camera đồng thời khi chạy bài bench nhận diện OV3660 `/capture` nếu cần tránh nghẽn khung hình.
-- **Ghi chú đường truyền OV3660 trên mạch thật:** Wi-Fi ban đầu ở QVGA (320 × 240) chạy ổn khi cảnh đứng yên nhưng có thể trễ khi chuyển động nhanh; hotspot điện thoại 5G phát Wi-Fi **2,4 GHz** giúp đường truyền ổn định hơn. Cho ESP32-CAM và máy chạy Python/Node-RED cùng vào mạng LAN/hotspot riêng rồi cập nhật IP từ Serial Monitor. [Datasheet ESP32 của Espressif](https://documentation.espressif.com/esp32_datasheet_en.pdf)
-
-### 6.2. Phát sự kiện tin cậy `--trusted-mqtt` (opt-in, fail-closed)
-
-Cờ `--trusted-mqtt` của lệnh `recognize` loại trừ lẫn nhau với `--mqtt` (không dùng đồng thời) và chỉ chạy khi đủ tất cả điều kiện:
-
-1. Nguồn ảnh là `--esp32-camera http://<PRIVATE_IPV4>/capture`.
-2. `--broker` là địa chỉ **IPv4 LAN riêng (RFC1918) hoặc loopback (`127.0.0.1`)** được chỉ định rõ; từ chối `test.mosquitto.org`, tên miền, IP công khai và không bao giờ fallback về broker công khai.
-3. Đọc tài khoản từ biến môi trường `SMARTLOCK_FACE_MQTT_USER` và `SMARTLOCK_FACE_MQTT_PASSWORD` (thiếu hoặc rỗng sẽ dừng lỗi ngay — fail-closed; không truyền mật khẩu qua tham số CLI, không ghi log hay lưu thông tin đăng nhập).
-4. Mọi sự kiện xuất lên topic riêng `smartlock/group23/private/face_event` đều đã được lọc qua `public_event`, giữ nguyên `door_action: "NONE"`, kèm `camera_id`, `session_id` (UUID4) và `frame_seq` tăng dần.
-5. **Tùy chọn TLS có xác thực chứng chỉ:** Đặt `SMARTLOCK_FACE_MQTT_CA_FILE` trỏ tới tệp chứng chỉ CA (`.crt`/`.pem`); Paho MQTT gọi `tls_set(..., cert_reqs=ssl.CERT_REQUIRED)` với kiểm tra chứng chỉ bật (không tắt xác thực).
-
-```powershell
-# Chạy với broker LAN riêng có xác thực (không TLS, cổng 1883)
-$env:SMARTLOCK_FACE_MQTT_USER = "face_ai_ov3660"
-$env:SMARTLOCK_FACE_MQTT_PASSWORD = "<MAT_KHAU_RIENG_FACE_AI>"
-Remove-Item Env:SMARTLOCK_FACE_MQTT_CA_FILE -ErrorAction SilentlyContinue
-& $W12Python -B .\face-ai\src\main.py recognize --esp32-camera http://192.168.1.50/capture --camera-id ov3660 --threshold 65 --trusted-mqtt --broker 192.168.1.10 --port 1883
-
-# Chạy với broker LAN riêng bật TLS có xác thực CA (cổng 8883)
-$env:SMARTLOCK_FACE_MQTT_CA_FILE = ".\certs\ca.crt"
-& $W12Python -B .\face-ai\src\main.py recognize --esp32-camera http://192.168.1.50/capture --camera-id ov3660 --threshold 65 --trusted-mqtt --broker 192.168.1.10 --port 8883
-```
-
-Chế độ demo cũ `--mqtt` trên `smartlock/group23/duong2026/demo/face_event` vẫn giữ nguyên và **không nối vào luồng mở khóa**.
-
-### 6.3. Thiết lập broker LAN riêng, phân quyền tài khoản và TLS tùy chọn
-
-Triển khai broker nội bộ (ví dụ Mosquitto trên máy chạy Node-RED trong mạng LAN) với cấu hình tối thiểu sau:
-
-- **Tắt kết nối ẩn danh:** `allow_anonymous false`.
-- **Tạo tài khoản riêng biệt cho 3 vai trò** (dùng `mosquitto_passwd`, không dùng chung thông tin đăng nhập):
-  1. `face_ai_ov3660` (tiến trình Python OV3660)
-  2. `nodered_lock` (Node-RED Dashboard & policy mở khóa)
-  3. `esp32_door_01` (ESP32 điều khiển khóa thật)
-- **Giới hạn quyền theo topic (`acl_file`):**
-
-```text
-# 1. Python Face AI (OV3660): chỉ được publish face_event riêng
-user face_ai_ov3660
-topic write smartlock/group23/private/face_event
-
-# 2. Node-RED: đọc face_event riêng & telemetry ESP32 thật, chỉ ghi lệnh vào command thật
-user nodered_lock
-topic read smartlock/group23/private/face_event
-topic read smartlock/hoc_duong/esp32_door_01/+
-topic write smartlock/hoc_duong/esp32_door_01/command
-
-# 3. ESP32 khóa thật: chỉ đọc command và gửi telemetry/event của chính thiết bị
-user esp32_door_01
-topic read smartlock/hoc_duong/esp32_door_01/command
-topic write smartlock/hoc_duong/esp32_door_01/telemetry
-topic write smartlock/hoc_duong/esp32_door_01/event
-topic write smartlock/hoc_duong/esp32_door_01/events
-```
-
-- **TLS tùy chọn trên broker:** Mở listener `8883` với `cafile`, `certfile`, `keyfile` cấp cho đúng địa chỉ IP LAN của broker (SAN chứa IP LAN), xác thực client bằng user/password + CA server. Trên Python đặt `SMARTLOCK_FACE_MQTT_CA_FILE`; trên Node-RED mở node broker `sl23_private_lock_broker_20261213`, nhập host LAN, port `8883`, bật TLS + tệp CA và nhập tài khoản `nodered_lock` trong tab **Security** (không lưu mật khẩu trong tệp flow JSON).
-
-### 6.4. Trạng thái mặc định tắt, lớp bảo vệ phần cứng và quy trình thử trên bàn (bench test)
-
-- **Mặc định an toàn (tắt mở khóa tự động):**
-  - Trong `node-red/SmartLock_Dashboard2_Local.json`, tab chính giữ mặc định `SMARTLOCK_DEVICE=wokwi`, `SMARTLOCK_FACE_AUTO_UNLOCK=false`, `SMARTLOCK_FACE_CAMERA_ID=ov3660`, `SMARTLOCK_FACE_ALLOWED_IDS=""` (rỗng) và `SMARTLOCK_FACE_TRUSTED_TOPIC=smartlock/group23/private/face_event`.
-  - Broker riêng `sl23_private_lock_broker_20261213` mặc định trỏ về `127.0.0.1:1883` và không nhúng thông tin đăng nhập.
-  - Luồng giám sát `node-red/SmartLock_Face_W12.json` chỉ đọc (không nối tới node gửi lệnh); node tùy chọn `sl23_w12_trusted_mqtt_in_20261213` hiển thị sự kiện `esp32_camera` hợp lệ từ topic riêng, đồng thời giữ tương thích ngược cho giám sát công khai với các nguồn cũ (`image`, `webcam`, `test`).
-- **Lớp bảo vệ phần cứng trước khi xuất lệnh mở khóa:**
-  1. `sl23_private_face_mqtt_in_20261213` chỉ nghe broker riêng trên topic `smartlock/group23/private/face_event` (`datatype: json`, không xử lý tin retained).
-  2. `sl23_face_unlock_policy_20261213` (nhúng nguyên vẹn `node-red/function_face_unlock.js`) chỉ đề xuất `{action:"command", command:"UNLOCK"}` kèm `smartlockOrigin:"face"` khi bật `SMARTLOCK_FACE_AUTO_UNLOCK=true`, khớp topic/camera/allowlist, còn hạn thời gian, `frame_seq` tăng chặt không lặp, đủ **3 khung hình liên tiếp** khớp ngưỡng, hết cooldown 8 giây và đã nhả chốt bằng **2 khung `NO_FACE`** liên tiếp.
-  3. `sl23_local_command_20261205` (`node-red/function_command.js`) từ chối mọi đề xuất `smartlockOrigin==="face"` nếu không ở `deviceMode==="real"` hoặc lệnh khác `UNLOCK`, sau đó vẫn bắt buộc kiểm tra ESP32 thật đang online (telemetry trong 60 giây), không có lệnh `pending` chồng và cảm biến Reed đang `CLOSED`; mọi chấp nhận/từ chối đều ghi nguồn `W12 Face AI` trong nhật ký Dashboard.
-  4. `sl23_local_command_route_20261213` phân tuyến theo đúng chuỗi `msg.topic`: chỉ topic Wokwi đi ra broker công khai `sl23_local_mqtt_out_20261205`, còn topic thật `smartlock/hoc_duong/esp32_door_01/command` đi ra `sl23_local_real_mqtt_out_20261213` trên broker riêng với `retain: false`. Kết quả thực thi servo tiếp tục đối chiếu qua telemetry/event hiện có của Dashboard.
-- **Cảnh báo quan trọng về firmware ESP32 thật (nhánh Merge):**
-  - Firmware ESP32 thật hiện có trên nhánh Merge đang **cố định (hardcode) `test.mosquitto.org` và chưa có thông tin đăng nhập broker riêng**.
-  - Gói thay đổi này **không chỉnh sửa firmware đó**.
-  - Người được ủy quyền phụ trách firmware **phải cấu hình firmware kết nối vào broker LAN riêng có xác thực trước** khi kiểm thử với phần cứng thật; hệ thống **không có fallback mở khóa qua broker công khai**.
-- **Quy trình bench test đề xuất (không cần dữ liệu ngoài):**
-  1. Chạy bộ kiểm thử cục bộ ở mục 4 (`unittest`, `test_node_red.js`, `check_dashboard.js`) để xác minh logic Python và Node-RED.
-  2. Khởi chạy broker cục bộ tại `127.0.0.1` với `allow_anonymous false` và 3 tài khoản ACL; cập nhật cấu hình broker `sl23_private_lock_broker_20261213` trong Node-RED và Deploy.
-  3. Giữ nguyên cấu hình mặc định (`SMARTLOCK_DEVICE=wokwi`, `SMARTLOCK_FACE_AUTO_UNLOCK=false`): xác nhận sự kiện trên topic riêng chỉ hiển thị ở W12 Monitor và **không** tạo lệnh mở khóa.
-  4. Chuyển tab chính sang `SMARTLOCK_DEVICE=real`, `SMARTLOCK_FACE_AUTO_UNLOCK=true`, điền `SMARTLOCK_FACE_ALLOWED_IDS=user01` và dùng servo tháo rời khỏi cơ cấu cửa trên bàn (chỉ sau khi firmware ESP32 thật đã được cấu hình sang broker LAN riêng): kiểm tra các trường hợp bị chặn (ESP32 offline, Reed `OPEN`, người lạ `UNKNOWN`, chưa đủ 3 khung liên tiếp) và trường hợp hợp lệ (đủ 3 khung `RECOGNIZED` khi Reed `CLOSED` → ghi log `W12 Face AI đề xuất UNLOCK` → giữ latch không gửi lặp cho tới khi có 2 khung `NO_FACE`).
+- Hướng dẫn triển khai tổng thể & checklist demo: [README.md](../README.md)
+- Giao thức MQTT v1 & mã ACK ESP32: [config/MQTT.md](../config/MQTT.md)
+- Cấu hình Mosquitto & ACL: [config/mosquitto.conf.example](../config/mosquitto.conf.example), [config/mqtt.acl.example](../config/mqtt.acl.example)
+- Biến môi trường runtime (mặc định tắt): [config/smartlock.env.example](../config/smartlock.env.example)
+- Flow Node-RED hợp nhất: [node-red/SmartLock_Group23.json](../node-red/SmartLock_Group23.json)
+- Thư viện sử dụng: [OpenCV LBPHFaceRecognizer](https://docs.opencv.org/4.x/df/d25/classcv_1_1face_1_1LBPHFaceRecognizer.html), [Eclipse Paho MQTT Python](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html), [Datasheet ESP32 của Espressif](https://documentation.espressif.com/esp32_datasheet_en.pdf).

@@ -25,6 +25,7 @@ DEFAULT_CAMERA_ID = "ov3660"
 MAX_FRAME_SEQ: int = 9007199254740991
 CAMERA_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 SESSION_ID_PATTERN = re.compile(r"^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$")
+SCAN_ID_PATTERN = re.compile(r"^[0-9a-f]{24,32}$")
 
 VALID_SOURCES = ("image", "webcam", "test", SOURCE_ESP32_CAMERA)
 VALID_STATUSES = (
@@ -74,6 +75,18 @@ def validate_session_id(session_id: Any) -> str:
     return session_id
 
 
+def validate_scan_id(scan_id: Any) -> str:
+    """Validate a 24-32 character lowercase hexadecimal scan identifier."""
+    if (
+        not isinstance(scan_id, str)
+        or "\n" in scan_id
+        or "\r" in scan_id
+        or not SCAN_ID_PATTERN.fullmatch(scan_id)
+    ):
+        raise ValueError("scan_id must be a 24-32 character lowercase hexadecimal string")
+    return scan_id
+
+
 def validate_frame_seq(frame_seq: Any) -> int:
     """Validate a strictly positive JavaScript-safe integer frame sequence number."""
     if (
@@ -94,6 +107,7 @@ def _attach_esp32_metadata(
     camera_id: Optional[str],
     session_id: Optional[str],
     frame_seq: Optional[int],
+    scan_id: Optional[str] = None,
 ) -> dict[str, Any]:
     if source != SOURCE_ESP32_CAMERA:
         return event
@@ -106,6 +120,8 @@ def _attach_esp32_metadata(
         event["camera_id"] = validate_camera_id(camera_id)
         event["session_id"] = validate_session_id(session_id)
         event["frame_seq"] = validate_frame_seq(frame_seq)
+    if scan_id is not None:
+        event["scan_id"] = validate_scan_id(scan_id)
     return event
 
 
@@ -215,6 +231,7 @@ def make_error_event(
     camera_id: Optional[str] = None,
     session_id: Optional[str] = None,
     frame_seq: Optional[int] = None,
+    scan_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Construct a contract-compliant ERROR face_event dictionary."""
     valid_threshold = validate_threshold(threshold)
@@ -237,6 +254,7 @@ def make_error_event(
         camera_id=camera_id,
         session_id=session_id,
         frame_seq=frame_seq,
+        scan_id=scan_id,
     )
 
 
@@ -251,6 +269,7 @@ def evaluate(
     camera_id: Optional[str] = None,
     session_id: Optional[str] = None,
     frame_seq: Optional[int] = None,
+    scan_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Run face detection and LBPH recognition on a single frame."""
     valid_threshold = validate_threshold(threshold)
@@ -264,10 +283,12 @@ def evaluate(
         valid_camera_id = validate_camera_id(camera_id) if all(provided) else None
         valid_session_id = validate_session_id(session_id) if all(provided) else None
         valid_frame_seq = validate_frame_seq(frame_seq) if all(provided) else None
+        valid_scan_id = validate_scan_id(scan_id) if scan_id is not None else None
     else:
         valid_camera_id = None
         valid_session_id = None
         valid_frame_seq = None
+        valid_scan_id = None
 
     def _finish(event: dict[str, Any]) -> dict[str, Any]:
         return _attach_esp32_metadata(
@@ -276,6 +297,7 @@ def evaluate(
             camera_id=valid_camera_id,
             session_id=valid_session_id,
             frame_seq=valid_frame_seq,
+            scan_id=valid_scan_id,
         )
 
     def _error(face_count: int) -> dict[str, Any]:
@@ -286,6 +308,7 @@ def evaluate(
             camera_id=valid_camera_id,
             session_id=valid_session_id,
             frame_seq=valid_frame_seq,
+            scan_id=valid_scan_id,
         )
 
     if frame is None or detector is None:

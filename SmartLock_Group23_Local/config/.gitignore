@@ -1,0 +1,8 @@
+# Local runtime settings, credentials and generated broker state.
+/.env
+/*.env
+/mqtt.passwd
+/mqtt.acl
+/mosquitto.conf
+/mosquitto.db
+/certs/

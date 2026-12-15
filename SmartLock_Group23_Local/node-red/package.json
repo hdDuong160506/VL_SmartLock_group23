@@ -1,0 +1,10 @@
+{
+  "name": "smartlock-group23-nodered",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Lock Group 23 Node-RED Dashboard 2.0 and Email Alert dependencies",
+  "dependencies": {
+    "@flowfuse/node-red-dashboard": "1.36.0",
+    "node-red-node-email": "5.2.5"
+  }
+}
